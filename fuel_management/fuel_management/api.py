@@ -562,20 +562,33 @@ def get_daily_dip_summary(shift_id):
 
     # --- Purchases: grouped by product ---
     purchases_by_product = {} 
-    shift_purchases = frappe.get_all(
-        "Station Purchase",
-        filters={"shift": ["in", all_shifts_on_date], "docstatus": ["in", [0, 1]]},
-        pluck="name"
-    )
+    shift_purchases = frappe.db.sql("""
+        SELECT DISTINCT sp.name 
+        FROM `tabStation Purchase` sp
+        LEFT JOIN `tabShift` s ON sp.shift = s.name
+        WHERE (s.station = %(station)s OR sp.shift IN %(all_shifts)s)
+          AND COALESCE(sp.receiving_date, sp.document_date) = %(shift_date)s
+          AND sp.docstatus < 2
+    """, {
+        "station": station,
+        "all_shifts": tuple(all_shifts_on_date) if all_shifts_on_date else ("",),
+        "shift_date": shift_date
+    }, pluck="name")
+
     if shift_purchases:
         pur_items = frappe.get_all(
             "Station Purchase Item",
             filters={"parent": ["in", shift_purchases]},
-            fields=["item", "quantity"]
+            fields=["item", "quantity", "target_tank"]
         )
         for pi in pur_items:
-            product = pi.item
-            purchases_by_product[product] = purchases_by_product.get(product, 0) + flt(pi.quantity)
+            product = None
+            if pi.target_tank and pi.target_tank in tank_to_product:
+                product = tank_to_product[pi.target_tank]
+            elif pi.item:
+                product = pi.item
+            if product:
+                purchases_by_product[product] = purchases_by_product.get(product, 0) + flt(pi.quantity)
 
     # --- Opening Dip: per tank ---
     prev_night_shift_query = """
@@ -634,8 +647,16 @@ def get_daily_dip_summary(shift_id):
         
         opening_dip = data["opening_dip"]
         closing_dip = data["closing_dip"]
-        purchases = purchases_by_product.get(product, 0)
-        meter_sales = meter_sales_by_product.get(product, 0)
+
+        purchases = 0.0
+        for p_k, p_val in purchases_by_product.items():
+            if str(p_k).strip().upper() == str(product).strip().upper():
+                purchases += flt(p_val)
+
+        meter_sales = 0.0
+        for m_k, m_val in meter_sales_by_product.items():
+            if str(m_k).strip().upper() == str(product).strip().upper():
+                meter_sales += flt(m_val)
         
         tank_sales = opening_dip + purchases - closing_dip
         variance = meter_sales - tank_sales
@@ -1164,7 +1185,63 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
             row["cl_forecourt"] = 0
             
         row["cl_total"] = row["cl_store"] + row["cl_forecourt"]
-            
+
+    # Include unposted dry stock sales from Open shifts (before close-shift Stock Entry is created)
+    # so the Forecourt Stock Sheet reflects current shift sales even before the shift is closed.
+    if warehouse_type != "store" and forecourt_warehouses:
+        open_shift_filters = {
+            "status": "Open",
+            "docstatus": ["!=", 2],
+            "shift_date": ["<=", to_date],
+        }
+        if station_id:
+            open_shift_filters["station"] = station_id
+        open_shifts = frappe.get_all(
+            "Shift",
+            filters=open_shift_filters,
+            fields=["name", "shift_date", "stock_entry_reference"],
+        )
+        unposted_shifts = [s for s in open_shifts if not s.stock_entry_reference]
+        if unposted_shifts:
+            shift_dates = {s.name: str(s.shift_date or "") for s in unposted_shifts}
+            allowed_set = set(allowed_items)
+            pending_sales = frappe.get_all(
+                "Shift Inventory Sale",
+                filters={"parent": ["in", list(shift_dates.keys())], "parenttype": "Shift"},
+                fields=["parent", "item", "quantity"],
+                limit_page_length=0,
+            )
+            for ps in pending_sales:
+                item = ps.item
+                qty = flt(ps.quantity)
+                if not item or qty <= 0 or item not in allowed_set:
+                    continue
+                if item not in data:
+                    data[item] = {
+                        "item_code": item,
+                        "item_name": frappe.db.get_value("Item", item, "item_name") or item,
+                        "item_group": frappe.db.get_value("Item", item, "item_group"),
+                        "op_store": 0,
+                        "op_forecourt": 0,
+                        "cl_store": 0,
+                        "cl_forecourt": 0,
+                        "op_total": 0,
+                        "cl_total": 0,
+                        "purchases": 0,
+                        "borrowed_in": 0,
+                        "borrowed_out": 0,
+                        "sales": 0,
+                        "unit_price": item_prices.get(item, 0),
+                    }
+                s_date = shift_dates.get(ps.parent, "")
+                if s_date and s_date < str(from_date):
+                    data[item]["op_forecourt"] = flt(data[item].get("op_forecourt", 0)) - qty
+                elif s_date and str(from_date) <= s_date <= str(to_date):
+                    data[item]["sales"] = flt(data[item].get("sales", 0)) + qty
+                data[item]["cl_forecourt"] = flt(data[item].get("cl_forecourt", 0)) - qty
+                data[item]["op_total"] = flt(data[item].get("op_store", 0)) + flt(data[item].get("op_forecourt", 0))
+                data[item]["cl_total"] = flt(data[item].get("cl_store", 0)) + flt(data[item].get("cl_forecourt", 0))
+
     # Group by item group
     grouped = {}
     for item, row in data.items():
@@ -1770,25 +1847,77 @@ def reload_spa_page():
     frappe.db.commit()
     return "Reloaded successfully"
 
+def get_user_permitted_stations(user=None):
+    """
+    Returns list of allowed station names for user, or None if user has full access (Admin / Executive / Director).
+    """
+    if not user:
+        user = frappe.session.user
+    if not user or user in ("Administrator", "Guest"):
+        return None
+    user_roles = frappe.get_roles(user)
+    if any(r in user_roles for r in ("System Manager", "Executive", "Director")):
+        return None  # Unrestricted admin
+        
+    # 1. Check User Permission for 'Fuel Station'
+    perms = frappe.db.get_all("User Permission", filters={"user": user, "allow": "Fuel Station"}, pluck="for_value")
+    perms = [p for p in perms if p]
+    if perms:
+        return perms
+        
+    # 2. Check defaults
+    d = frappe.defaults.get_user_default("station", user=user) or frappe.defaults.get_user_default("Fuel Station", user=user)
+    if d:
+        return [d]
+        
+    # 3. Check Employee record station
+    emp_station = frappe.db.get_value("Employee", {"user_id": user}, "station")
+    if emp_station:
+        return [emp_station]
+        
+    return None
+
+def is_customer_permitted_for_user(customer_id, user=None):
+    if not customer_id:
+        return False
+    allowed_stations = get_user_permitted_stations(user=user)
+    if not allowed_stations:
+        return True  # Unrestricted user
+    cust_check = frappe.db.get_value("Customer", customer_id, ["station", "is_shared_customer"], as_dict=True)
+    if not cust_check:
+        return False
+    if cust_check.get("station") in allowed_stations or cust_check.get("is_shared_customer"):
+        return True
+    has_allowed = frappe.db.sql("""
+        SELECT 1 FROM `tabCustomer Allowed Station`
+        WHERE parent = %(parent)s AND station IN %(stations)s
+        LIMIT 1
+    """, {"parent": customer_id, "stations": tuple(allowed_stations)})
+    return bool(has_allowed)
+
 @frappe.whitelist()
 def get_debtors_data(station=None):
     from frappe.utils import flt
-    if station in ("ALL", "All Stations", "All Stations (Consolidated)", "", "None", "null", None):
-        user_roles = frappe.get_roles()
-        if "System Manager" not in user_roles and "Executive" not in user_roles and "Director" not in user_roles:
-            station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station")
+    allowed_stations = get_user_permitted_stations()
+    if allowed_stations:
+        # User is strictly restricted to their assigned station(s)
+        if not station or station in ("ALL", "All Stations", "All Stations (Consolidated)", "None", "null", ""):
+            active_stations = allowed_stations
         else:
-            station = None
+            station_str = str(station).strip()
+            if station_str in allowed_stations:
+                active_stations = [station_str]
+            else:
+                active_stations = allowed_stations
     else:
-        station = str(station).strip()
+        # Unrestricted admin / executive
+        if station in ("ALL", "All Stations", "All Stations (Consolidated)", "", "None", "null", None):
+            active_stations = None
+        else:
+            active_stations = [str(station).strip()]
     
-    # 1. Invoices from Shift Invoices
-    inv_where = "WHERE s.docstatus < 2"
-    inv_params = {}
-    if station:
-        inv_where += " AND s.station = %(station)s"
-        inv_params['station'] = station
-    invoices = frappe.db.sql(f"""
+    # 1. Invoices from Shift Invoices (across ALL stations so customer balances always match statements & aging)
+    invoices = frappe.db.sql("""
         SELECT 
             si.customer, 
             SUM(si.amount) as total_invoiced
@@ -1796,30 +1925,23 @@ def get_debtors_data(station=None):
             `tabShift Invoice` si
         JOIN 
             `tabShift` s ON si.parent = s.name
-        {inv_where}
+        WHERE s.docstatus < 2
         GROUP BY 
             si.customer
-    """, inv_params, as_dict=True)
+    """, as_dict=True)
     
-    # 2. Payments from Customer Payment
-    pay_where = "WHERE p.docstatus < 2"
-    pay_params = {}
-    if station:
-        pay_where += " AND (s.station = %(station)s OR (p.shift IS NULL AND c.station = %(station)s))"
-        pay_params['station'] = station
-    payments = frappe.db.sql(f"""
+    # 2. Payments from Customer Payment (across ALL stations so cross-station payments are always reflected)
+    payments = frappe.db.sql("""
         SELECT 
             p.customer, 
             SUM(p.amount) as total_paid, 
             MAX(p.date) as last_payment_date
         FROM 
             `tabCustomer Payment` p
-        LEFT JOIN `tabShift` s ON p.shift = s.name
-        LEFT JOIN `tabCustomer` c ON p.customer = c.name
-        {pay_where}
+        WHERE p.docstatus < 2
         GROUP BY 
             p.customer
-    """, pay_params, as_dict=True)
+    """, as_dict=True)
     
     # 3. GL balances (excluding Shift Closure JEs)
     gl_balances = frappe.db.sql("""
@@ -1833,13 +1955,21 @@ def get_debtors_data(station=None):
         GROUP BY party
     """, as_dict=True)
     
-    if station:
+    if active_stations:
         all_customers = frappe.db.sql("""
-            SELECT name, customer_name, credit_limit, email_id, mobile_no, primary_address, disabled, station, is_shared_customer
-            FROM `tabCustomer`
-            WHERE disabled = 0 AND station = %(station)s
-            ORDER BY customer_name asc
-        """, {"station": station}, as_dict=True)
+            SELECT c.name, c.customer_name, c.credit_limit, c.email_id, c.mobile_no, c.primary_address, c.disabled, c.station, c.is_shared_customer
+            FROM `tabCustomer` c
+            WHERE c.disabled = 0 
+              AND (
+                c.station IN %(active_stations)s 
+                OR IFNULL(c.is_shared_customer, 0) = 1
+                OR c.name IN (
+                    SELECT parent FROM `tabCustomer Allowed Station`
+                    WHERE station IN %(active_stations)s AND parenttype = 'Customer'
+                )
+              )
+            ORDER BY c.customer_name asc
+        """, {"active_stations": tuple(active_stations)}, as_dict=True)
     else:
         all_customers = frappe.db.sql("""
             SELECT name, customer_name, credit_limit, email_id, mobile_no, primary_address, disabled, station, is_shared_customer
@@ -1854,7 +1984,7 @@ def get_debtors_data(station=None):
     gl_map = {g.customer: flt(g.total_debit) - flt(g.total_credit) for g in gl_balances}
     
     all_cust_keys = set(customer_map.keys())
-    if not station:
+    if not active_stations:
         for inv in invoices:
             if inv.customer:
                 all_cust_keys.add(inv.customer)
@@ -1865,6 +1995,49 @@ def get_debtors_data(station=None):
             if gl.customer:
                 all_cust_keys.add(gl.customer)
             
+    # Station-by-station breakdown map
+    inv_by_stn = frappe.db.sql("""
+        SELECT 
+            si.customer,
+            s.station,
+            SUM(si.amount) as invoiced
+        FROM `tabShift Invoice` si
+        JOIN `tabShift` s ON si.parent = s.name
+        WHERE s.docstatus < 2
+        GROUP BY si.customer, s.station
+    """, as_dict=True)
+
+    pay_by_stn = frappe.db.sql("""
+        SELECT 
+            p.customer,
+            COALESCE(s.station, c.station, 'RUBIS POA PLACE') as station,
+            SUM(p.amount) as paid
+        FROM `tabCustomer Payment` p
+        LEFT JOIN `tabShift` s ON p.shift = s.name
+        LEFT JOIN `tabCustomer` c ON p.customer = c.name
+        WHERE p.docstatus < 2
+        GROUP BY p.customer, COALESCE(s.station, c.station, 'RUBIS POA PLACE')
+    """, as_dict=True)
+
+    cust_stn_map = {}
+    for item in inv_by_stn:
+        c = item.customer
+        st = item.station
+        if not c or not st:
+            continue
+        cust_stn_map.setdefault(c, {}).setdefault(st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
+        cust_stn_map[c][st]['invoiced'] += flt(item.invoiced)
+        cust_stn_map[c][st]['balance'] += flt(item.invoiced)
+
+    for item in pay_by_stn:
+        c = item.customer
+        st = item.station
+        if not c or not st:
+            continue
+        cust_stn_map.setdefault(c, {}).setdefault(st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
+        cust_stn_map[c][st]['paid'] += flt(item.paid)
+        cust_stn_map[c][st]['balance'] -= flt(item.paid)
+
     results = []
     
     for cust in all_cust_keys:
@@ -1895,17 +2068,37 @@ def get_debtors_data(station=None):
         else:
             status = 'Settled'
             
+        # Station breakdown for this customer
+        stn_dict = cust_stn_map.get(cust, {})
+        primary_st = c_info.get('station') or 'RUBIS POA PLACE'
+        if opening_balance != 0:
+            stn_dict.setdefault(primary_st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
+            stn_dict[primary_st]['balance'] += opening_balance
+
+        stn_list = []
+        for s_name, s_vals in stn_dict.items():
+            stn_list.append({
+                'station': s_name,
+                'invoiced': round(s_vals['invoiced'], 2),
+                'paid': round(s_vals['paid'], 2),
+                'balance': round(s_vals['balance'], 2)
+            })
+        stn_list.sort(key=lambda x: -x['balance'])
+            
         results.append({
             'id': cust,
             'name': c_name or cust,
             'fleet_id': cust, 
+            'station': c_info.get('station') or '',
+            'is_shared_customer': c_info.get('is_shared_customer') or 0,
             'last_payment_date': str(last_payment_date) if last_payment_date else '',
             'total_invoiced': round(total_invoiced, 2),
             'total_paid': round(total_paid, 2),
             'opening_balance': round(opening_balance, 2),
             'balance': round(balance, 2),
             'status': status,
-            'credit_limit': credit_limit
+            'credit_limit': credit_limit,
+            'station_breakdown': stn_list
         })
         
     results.sort(key=lambda x: (x['balance'] == 0, -x['balance'], x['name']))
@@ -2035,26 +2228,40 @@ def register_customer_vehicle(customer, vehicle_registration, fuel_product=None,
 
 @frappe.whitelist()
 def get_station_customers(station=None):
-    if station in ("ALL", "All Stations", "All Stations (Consolidated)", "", "None", "null", None):
-        user_roles = frappe.get_roles()
-        if "System Manager" not in user_roles and "Executive" not in user_roles and "Director" not in user_roles:
-            station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station")
+    allowed_stations = get_user_permitted_stations()
+    if allowed_stations:
+        if not station or station in ("ALL", "All Stations", "All Stations (Consolidated)", "None", "null", ""):
+            active_stations = allowed_stations
         else:
-            station = None
+            station_str = str(station).strip()
+            if station_str in allowed_stations:
+                active_stations = [station_str]
+            else:
+                active_stations = allowed_stations
     else:
-        station = str(station).strip()
+        if station in ("ALL", "All Stations", "All Stations (Consolidated)", "", "None", "null", None):
+            active_stations = None
+        else:
+            active_stations = [str(station).strip()]
 
     cond = ""
     params = {}
-    if station:
-        cond = "AND station = %(station)s"
-        params["station"] = station
+    if active_stations:
+        cond = """AND (
+            c.station IN %(active_stations)s 
+            OR IFNULL(c.is_shared_customer, 0) = 1
+            OR c.name IN (
+                SELECT parent FROM `tabCustomer Allowed Station`
+                WHERE station IN %(active_stations)s AND parenttype = 'Customer'
+            )
+        )"""
+        params["active_stations"] = tuple(active_stations)
     sql = f"""
-        SELECT name, customer_name, station, is_shared_customer, credit_limit
-        FROM `tabCustomer`
-        WHERE disabled = 0
+        SELECT c.name, c.customer_name, c.station, c.is_shared_customer, c.credit_limit
+        FROM `tabCustomer` c
+        WHERE c.disabled = 0
         {cond}
-        ORDER BY customer_name ASC
+        ORDER BY c.customer_name ASC
     """
     return frappe.db.sql(sql, params, as_dict=True)
 
@@ -2063,6 +2270,8 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
     cust_id = customer_id or customer or kwargs.get('customer') or kwargs.get('customer_id')
     if not cust_id:
         return []
+    if not is_customer_permitted_for_user(cust_id):
+        frappe.throw(frappe._("You do not have permission to view transactions for this customer as they belong to another station."), frappe.PermissionError)
     from frappe.utils import flt
     
     # 1. GL entries
@@ -2220,12 +2429,180 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
     all_raw.sort(key=lambda x: x['sort_key'])
     return all_raw
 
+def compute_customer_aging_buckets(txns, as_of_date, balance=None, credit_days=0):
+    """
+    Shared FIFO aging calculation used by Debtors Aging Analysis, Customer Statement,
+    and Statement PDF so aging buckets and total balances are always 100% identical.
+    """
+    from frappe.utils import getdate, flt, cint, add_days
+
+    as_of_dt = getdate(as_of_date)
+    credit_days = cint(credit_days or 0)
+
+    # Filter to transactions on or before as_of_date and sort chronologically
+    filtered_txns = []
+    for t in (txns or []):
+        t_date = t.get('date')
+        if not t_date:
+            filtered_txns.append(t)
+        elif getdate(t_date) <= as_of_dt:
+            filtered_txns.append(t)
+
+    filtered_txns = sorted(
+        filtered_txns,
+        key=lambda x: (str(x.get('date', '')), str(x.get('sort_key', '')))
+    )
+
+    running = 0.0
+    last_zero_idx = -1
+    last_zero_date = None
+    surplus_credit_at_zero = 0.0
+
+    for idx, t in enumerate(filtered_txns):
+        deb = flt(t.get('debit', 0.0))
+        cred = flt(t.get('credit', 0.0))
+        running += (deb - cred)
+        if running <= 0.005:
+            last_zero_idx = idx
+            last_zero_date = t.get('date')
+            surplus_credit_at_zero = abs(running) if running < 0 else 0.0
+
+    target_balance = round(flt(running), 2) if balance is None else round(flt(balance), 2)
+
+    b_0_30 = 0.0
+    b_31_60 = 0.0
+    b_61_90 = 0.0
+    b_91_120 = 0.0
+    b_120_plus = 0.0
+
+    earliest_unpaid_date = None
+    earliest_unpaid_days = 0
+    unpaid_invoices_count = 0
+
+    if target_balance > 0:
+        subsequent_txns = filtered_txns[last_zero_idx + 1:] if last_zero_idx >= 0 else filtered_txns
+        debits = [t for t in subsequent_txns if flt(t.get('debit', 0.0)) > 0]
+        credits = [t for t in subsequent_txns if flt(t.get('credit', 0.0)) > 0]
+
+        avail_credits = surplus_credit_at_zero + sum(flt(t.get('credit', 0.0)) for t in credits)
+        rem_credits = avail_credits
+
+        unpaid_invoices = []
+        for deb in debits:
+            deb_amt = flt(deb.get('debit', 0.0))
+            if rem_credits >= deb_amt:
+                rem_credits -= deb_amt
+            else:
+                unpaid_amt = deb_amt - rem_credits
+                rem_credits = 0.0
+
+                inv_date = getdate(deb.get('date') or as_of_dt)
+                due_date = add_days(inv_date, credit_days)
+                days_old = max(0, (as_of_dt - due_date).days)
+
+                unpaid_invoices.append({
+                    'date': str(deb.get('date')),
+                    'amount': unpaid_amt,
+                    'days_old': days_old,
+                    'reference': deb.get('reference')
+                })
+
+                if days_old <= 30:
+                    b_0_30 += unpaid_amt
+                elif days_old <= 60:
+                    b_31_60 += unpaid_amt
+                elif days_old <= 90:
+                    b_61_90 += unpaid_amt
+                elif days_old <= 120:
+                    b_91_120 += unpaid_amt
+                else:
+                    b_120_plus += unpaid_amt
+
+        unpaid_invoices_count = len(unpaid_invoices)
+        if unpaid_invoices:
+            earliest_unpaid_date = unpaid_invoices[0]['date']
+            earliest_unpaid_days = unpaid_invoices[0]['days_old']
+
+        # Reconcile any residual opening/rounding difference so bucket sum == target_balance exactly
+        alloc_total = b_0_30 + b_31_60 + b_61_90 + b_91_120 + b_120_plus
+        unalloc_diff = round(target_balance - alloc_total, 2)
+        if unalloc_diff > 0.005:
+            b_120_plus += unalloc_diff
+        elif unalloc_diff < -0.005:
+            # Reduce from oldest buckets first if target_balance is smaller than allocated debits
+            excess = abs(unalloc_diff)
+            for b_name in ('120+', '91-120', '61-90', '31-60', '0-30'):
+                if excess <= 0:
+                    break
+                if b_name == '120+':
+                    ded = min(b_120_plus, excess); b_120_plus -= ded; excess -= ded
+                elif b_name == '91-120':
+                    ded = min(b_91_120, excess); b_91_120 -= ded; excess -= ded
+                elif b_name == '61-90':
+                    ded = min(b_61_90, excess); b_61_90 -= ded; excess -= ded
+                elif b_name == '31-60':
+                    ded = min(b_31_60, excess); b_31_60 -= ded; excess -= ded
+                elif b_name == '0-30':
+                    ded = min(b_0_30, excess); b_0_30 -= ded; excess -= ded
+    elif target_balance < 0:
+        b_0_30 = target_balance
+
+    b_0_30 = round(b_0_30, 2)
+    b_31_60 = round(b_31_60, 2)
+    b_61_90 = round(b_61_90, 2)
+    b_91_120 = round(b_91_120, 2)
+    b_120_plus = round(b_120_plus, 2)
+
+    risk = "Current"
+    risk_color = "green"
+    if b_120_plus > 0:
+        risk = "Critical Overdue (120+ Days)"
+        risk_color = "red"
+    elif b_91_120 > 0:
+        risk = "Critical Overdue (91-120 Days)"
+        risk_color = "red"
+    elif b_61_90 > 0:
+        risk = "Overdue (61-90 Days)"
+        risk_color = "orange"
+    elif b_31_60 > 0:
+        risk = "Watchlist (31-60 Days)"
+        risk_color = "amber"
+    elif target_balance <= 0:
+        risk = "Settled / In Advance"
+        risk_color = "emerald"
+
+    return {
+        'as_of_date': str(as_of_dt),
+        'total_balance': target_balance,
+        'current_0_30': b_0_30,
+        'aging_31_60': b_31_60,
+        'aging_61_90': b_61_90,
+        'aging_91_120': b_91_120,
+        'aging_120_plus': b_120_plus,
+        'bucket_0_30': b_0_30,
+        'bucket_31_60': b_31_60,
+        'bucket_61_90': b_61_90,
+        'bucket_91_120': b_91_120,
+        'bucket_120_plus': b_120_plus,
+        'last_clean_bill_date': str(last_zero_date) if last_zero_date else None,
+        'days_since_clean_bill': (as_of_dt - getdate(last_zero_date)).days if last_zero_date else None,
+        'earliest_unpaid_date': earliest_unpaid_date,
+        'earliest_unpaid_days': earliest_unpaid_days,
+        'unpaid_invoices_count': unpaid_invoices_count,
+        'risk_status': risk,
+        'risk_color': risk_color
+    }
+
+
 @frappe.whitelist()
 def get_detailed_customer_statement(customer_id=None, customer=None, start_date=None, end_date=None, **kwargs):
-    from frappe.utils import getdate, nowdate, flt
+    from frappe.utils import getdate, nowdate, flt, cint
     cust_id = customer_id or customer or kwargs.get('customer') or kwargs.get('customer_id')
     if not cust_id:
         return {}
+        
+    if not is_customer_permitted_for_user(cust_id):
+        frappe.throw(frappe._("You do not have permission to view statements for this customer as they belong to another station."), frappe.PermissionError)
         
     if not start_date or not end_date:
         today = getdate(nowdate())
@@ -2236,7 +2613,7 @@ def get_detailed_customer_statement(customer_id=None, customer=None, start_date=
             
     # 1. Customer metadata
     cust_doc = frappe.db.get_value("Customer", cust_id, 
-        ["name", "customer_name", "tax_id", "email_id", "mobile_no", "primary_address", "credit_limit"], 
+        ["name", "customer_name", "tax_id", "email_id", "mobile_no", "primary_address", "credit_limit", "payment_terms"], 
         as_dict=True
     ) or {"name": cust_id, "customer_name": cust_id}
     
@@ -2265,6 +2642,48 @@ def get_detailed_customer_statement(customer_id=None, customer=None, start_date=
         tot_credits += pt['credit']
         if pt.get('quantity') and flt(pt.get('quantity')) > 0:
             tot_litres += flt(pt['quantity'])
+            
+    # Station-by-station breakdown of owed balances
+    default_cust_station = cust_doc.get("station") or frappe.db.get_value("Customer", cust_id, "station") or "RUBIS POA PLACE"
+    station_stats = {}
+    for t in all_raw:
+        stn = (t.get('station') or default_cust_station).strip()
+        if not stn:
+            stn = default_cust_station
+        if stn not in station_stats:
+            station_stats[stn] = {
+                'station': stn,
+                'opening_balance': 0.0,
+                'period_invoiced': 0.0,
+                'period_paid': 0.0,
+                'period_litres': 0.0,
+                'closing_balance': 0.0
+            }
+        t_date = t['date']
+        deb = flt(t.get('debit', 0.0))
+        cred = flt(t.get('credit', 0.0))
+        qty = flt(t.get('quantity', 0.0))
+        
+        if t_date < start_date:
+            station_stats[stn]['opening_balance'] += (deb - cred)
+        elif start_date <= t_date <= end_date:
+            station_stats[stn]['period_invoiced'] += deb
+            station_stats[stn]['period_paid'] += cred
+            station_stats[stn]['period_litres'] += qty
+
+    for stn, sdata in station_stats.items():
+        sdata['closing_balance'] = round(sdata['opening_balance'] + sdata['period_invoiced'] - sdata['period_paid'], 2)
+        sdata['opening_balance'] = round(sdata['opening_balance'], 2)
+        sdata['period_invoiced'] = round(sdata['period_invoiced'], 2)
+        sdata['period_paid'] = round(sdata['period_paid'], 2)
+        sdata['period_litres'] = round(sdata['period_litres'], 2)
+        
+    station_breakdown = sorted(list(station_stats.values()), key=lambda x: -x['closing_balance'])
+
+    credit_days = 0
+    if cust_doc.get('payment_terms'):
+        credit_days = cint(frappe.db.get_value("Payment Terms Template Detail", {"parent": cust_doc.get('payment_terms')}, "credit_days") or 0)
+    aging_summary = compute_customer_aging_buckets(all_raw, end_date, balance=round(running, 2), credit_days=credit_days)
         
     return {
         'customer': {
@@ -2286,15 +2705,18 @@ def get_detailed_customer_statement(customer_id=None, customer=None, start_date=
         'period_net': round(tot_debits - tot_credits, 2),
         'total_litres': round(tot_litres, 2),
         'closing_balance': round(running, 2),
+        'station_breakdown': station_breakdown,
+        'aging': aging_summary,
         'transactions': period_txns
     }
 
 @frappe.whitelist()
 def get_debtors_aging_analysis(as_of_date=None, station=None, **kwargs):
-    from frappe.utils import getdate, nowdate, flt, cint, add_days, formatdate
+    from frappe.utils import getdate, nowdate, flt, cint
+    today_dt = getdate(nowdate())
     date_val = as_of_date or kwargs.get('date') or kwargs.get('as_of_date')
     if not date_val:
-        as_of_date = getdate(nowdate())
+        as_of_date = today_dt
     else:
         as_of_date = getdate(date_val)
         
@@ -2312,124 +2734,25 @@ def get_debtors_aging_analysis(as_of_date=None, station=None, **kwargs):
     for d in debtors:
         cust_id = d['id']
         cust_name = d['name']
-        balance = flt(d.get('balance', 0.0))
         credit_limit = flt(d.get('credit_limit', 0.0))
         
-        # Credit terms (days)
-        payment_terms = d.get('payment_terms')
+        payment_terms = d.get('payment_terms') or frappe.db.get_value("Customer", cust_id, "payment_terms")
         credit_days = 0
         if payment_terms:
             credit_days = cint(frappe.db.get_value("Payment Terms Template Detail", {"parent": payment_terms}, "credit_days") or 0)
             
         txns = get_customer_transactions(cust_id)
-        txns = sorted(txns, key=lambda x: (str(x.get('date', '')), str(x.get('sort_key', ''))))
-        
-        # 1. Identify the last "Clean Bill of Health" (last point in history where balance <= 0)
-        running = 0.0
-        last_zero_idx = -1
-        last_zero_date = None
-        surplus_credit_at_zero = 0.0
-        
-        for idx, t in enumerate(txns):
-            deb = flt(t.get('debit', 0.0))
-            cred = flt(t.get('credit', 0.0))
-            running += (deb - cred)
-            if running <= 0.005:  # Balance reached zero or negative (clean bill of health)
-                last_zero_idx = idx
-                last_zero_date = t.get('date')
-                surplus_credit_at_zero = abs(running) if running < 0 else 0.0
+        # When viewing as of today (or future), lock balance to get_debtors_data so Debtors Balances === Aging Analysis
+        target_bal = flt(d.get('balance', 0.0)) if as_of_date >= today_dt else None
+        ag = compute_customer_aging_buckets(txns, as_of_date, balance=target_bal, credit_days=credit_days)
 
-        b_0_30 = 0.0
-        b_31_60 = 0.0
-        b_61_90 = 0.0
-        b_91_120 = 0.0
-        b_120_plus = 0.0
-        
-        earliest_unpaid_date = None
-        earliest_unpaid_days = 0
-        unpaid_invoices_count = 0
+        tot_current += ag['bucket_0_30']
+        tot_30_60 += ag['bucket_31_60']
+        tot_60_90 += ag['bucket_61_90']
+        tot_90_120 += ag['bucket_91_120']
+        tot_over_120 += ag['bucket_120_plus']
+        tot_balance += ag['total_balance']
 
-        if balance > 0:
-            # Transactions incurred after the last clean bill of health
-            subsequent_txns = txns[last_zero_idx + 1:] if last_zero_idx >= 0 else txns
-            debits = [t for t in subsequent_txns if flt(t.get('debit', 0.0)) > 0]
-            credits = [t for t in subsequent_txns if flt(t.get('credit', 0.0)) > 0]
-            
-            avail_credits = surplus_credit_at_zero + sum(flt(t.get('credit', 0.0)) for t in credits)
-            rem_credits = avail_credits
-            
-            unpaid_invoices = []
-            for deb in debits:
-                deb_amt = flt(deb.get('debit', 0.0))
-                if rem_credits >= deb_amt:
-                    rem_credits -= deb_amt
-                else:
-                    unpaid_amt = deb_amt - rem_credits
-                    rem_credits = 0.0
-                    
-                    inv_date = getdate(deb.get('date') or as_of_date)
-                    due_date = add_days(inv_date, credit_days)
-                    days_overdue = (as_of_date - due_date).days
-                    days_old = max(0, days_overdue)
-                    
-                    unpaid_invoices.append({
-                        'date': str(deb.get('date')),
-                        'amount': unpaid_amt,
-                        'days_old': days_old,
-                        'reference': deb.get('reference')
-                    })
-                    
-                    if days_old <= 30:
-                        b_0_30 += unpaid_amt
-                    elif days_old <= 60:
-                        b_31_60 += unpaid_amt
-                    elif days_old <= 90:
-                        b_61_90 += unpaid_amt
-                    elif days_old <= 120:
-                        b_91_120 += unpaid_amt
-                    else:
-                        b_120_plus += unpaid_amt
-                        
-            unpaid_invoices_count = len(unpaid_invoices)
-            if unpaid_invoices:
-                earliest_unpaid_date = unpaid_invoices[0]['date']
-                earliest_unpaid_days = unpaid_invoices[0]['days_old']
-                
-            # If there's any remaining balance not allocated (e.g. from opening GL before transactions)
-            alloc_total = b_0_30 + b_31_60 + b_61_90 + b_91_120 + b_120_plus
-            unalloc_diff = round(balance - alloc_total, 2)
-            if unalloc_diff > 0:
-                b_120_plus += unalloc_diff
-                
-        elif balance < 0:
-            b_0_30 = balance
-            
-        tot_current += b_0_30
-        tot_30_60 += b_31_60
-        tot_60_90 += b_61_90
-        tot_90_120 += b_91_120
-        tot_over_120 += b_120_plus
-        tot_balance += balance
-        
-        # Risk classification
-        risk = "Current"
-        risk_color = "green"
-        if b_120_plus > 0:
-            risk = "Critical Overdue (120+ Days)"
-            risk_color = "red"
-        elif b_91_120 > 0:
-            risk = "Critical Overdue (91-120 Days)"
-            risk_color = "red"
-        elif b_61_90 > 0:
-            risk = "Overdue (61-90 Days)"
-            risk_color = "orange"
-        elif b_31_60 > 0:
-            risk = "Watchlist (31-60 Days)"
-            risk_color = "amber"
-        elif balance <= 0:
-            risk = "Settled / In Advance"
-            risk_color = "emerald"
-            
         aging_results.append({
             'id': cust_id,
             'name': cust_name,
@@ -2437,24 +2760,24 @@ def get_debtors_aging_analysis(as_of_date=None, station=None, **kwargs):
             'credit_limit': credit_limit,
             'credit_days': credit_days,
             'last_payment_date': d.get('last_payment_date', ''),
-            'last_clean_bill_date': str(last_zero_date) if last_zero_date else None,
-            'days_since_clean_bill': (as_of_date - getdate(last_zero_date)).days if last_zero_date else None,
-            'earliest_unpaid_date': earliest_unpaid_date,
-            'earliest_unpaid_days': earliest_unpaid_days,
-            'unpaid_invoices_count': unpaid_invoices_count,
-            'total_balance': round(balance, 2),
-            'current_0_30': round(b_0_30, 2),
-            'aging_31_60': round(b_31_60, 2),
-            'aging_61_90': round(b_61_90, 2),
-            'aging_91_120': round(b_91_120, 2),
-            'aging_120_plus': round(b_120_plus, 2),
-            'bucket_0_30': round(b_0_30, 2),
-            'bucket_31_60': round(b_31_60, 2),
-            'bucket_61_90': round(b_61_90, 2),
-            'bucket_91_120': round(b_91_120, 2),
-            'bucket_120_plus': round(b_120_plus, 2),
-            'risk_status': risk,
-            'risk_color': risk_color
+            'last_clean_bill_date': ag['last_clean_bill_date'],
+            'days_since_clean_bill': ag['days_since_clean_bill'],
+            'earliest_unpaid_date': ag['earliest_unpaid_date'],
+            'earliest_unpaid_days': ag['earliest_unpaid_days'],
+            'unpaid_invoices_count': ag['unpaid_invoices_count'],
+            'total_balance': ag['total_balance'],
+            'current_0_30': ag['current_0_30'],
+            'aging_31_60': ag['aging_31_60'],
+            'aging_61_90': ag['aging_61_90'],
+            'aging_91_120': ag['aging_91_120'],
+            'aging_120_plus': ag['aging_120_plus'],
+            'bucket_0_30': ag['bucket_0_30'],
+            'bucket_31_60': ag['bucket_31_60'],
+            'bucket_61_90': ag['bucket_61_90'],
+            'bucket_91_120': ag['bucket_91_120'],
+            'bucket_120_plus': ag['bucket_120_plus'],
+            'risk_status': ag['risk_status'],
+            'risk_color': ag['risk_color']
         })
         
     aging_results.sort(key=lambda x: x['total_balance'], reverse=True)
@@ -4237,11 +4560,13 @@ def clear_staff_credits_to_income(station=None, clearance_date=None, treatment="
             if not offset_acc or not frappe.db.exists("Account", offset_acc):
                 offset_acc = "Shift Main Cash - KIL"
         else:
-            # Absorb to Station Income / Shift Overages
-            if station and "GALANA" in station.upper():
-                offset_acc = "Shift Overages - Galana Annex - KIL"
-            else:
-                offset_acc = "Shift Overages - KIL"
+            # Absorb to Station Income / Shift Overages (read dynamically from Fuel Station first)
+            offset_acc = getattr(st_doc, "overage_account", None) if st_doc else None
+            if not offset_acc or not frappe.db.exists("Account", offset_acc):
+                if station and "GALANA" in station.upper():
+                    offset_acc = "Shift Overages - Galana Annex - KIL"
+                else:
+                    offset_acc = "Shift Overages - KIL"
             if not frappe.db.exists("Account", offset_acc):
                 accs = frappe.db.sql_list("SELECT name FROM tabAccount WHERE account_name LIKE '%Overage%' AND root_type = 'Income'")
                 if accs:
@@ -5806,9 +6131,13 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
         crd_str = fmt_num(crd) if crd > 0 else "--"
         
         st_name = t.get('station') or 'RUBIS POA PLACE'
-        st_color = "#92400e" if "galana" in st_name.lower() else "#0369a1"
-        st_bg = "#fef3c7" if "galana" in st_name.lower() else "#e0f2fe"
-        st_short = "Galana" if "galana" in st_name.lower() else "Poa Place"
+        st_l = st_name.lower()
+        if "galana" in st_l:
+            st_color, st_bg, st_short = "#92400e", "#fef3c7", "Galana"
+        elif "poa" in st_l or "rubis" in st_l:
+            st_color, st_bg, st_short = "#0369a1", "#e0f2fe", "Poa Place"
+        else:
+            st_color, st_bg, st_short = "#065f46", "#d1fae5", frappe.utils.escape_html(st_name)
         st_display = f"""<span style="background: {st_bg}; color: {st_color}; padding: 1px 4px; border-radius: 3px; font-weight: bold; font-size: 8px;">{st_short}</span>"""
         
         rows_html += f"""
@@ -5845,6 +6174,50 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
     veh_sub_header = f"""<div style="font-size: 10px; color: #0284c7; margin-top: 3px; font-weight: bold;">Filtered Vehicle: {frappe.utils.escape_html(veh_filter)}</div>""" if (veh_filter and veh_filter.lower() != 'all') else ""
     st_sub_header = f"""<div style="font-size: 10px; color: #059669; margin-top: 3px; font-weight: bold;">Filtered Station: {frappe.utils.escape_html(st_filter)}</div>""" if (st_filter and st_filter.lower() != 'all') else ""
     
+    stn_bd_html = ""
+    stn_list = data.get('station_breakdown') or []
+    if len(stn_list) > 1 or (stn_list and len(stn_list) == 1 and stn_list[0].get('station')):
+        stn_rows = ""
+        for sb in stn_list:
+            stn_name = sb.get('station') or 'Other'
+            is_gal = 'galana' in stn_name.lower()
+            stn_short = 'Galana Annex' if is_gal else ('Rubis Poa Place' if 'poa' in stn_name.lower() else stn_name)
+            s_open = fmt_num(sb.get('opening_balance'))
+            s_inv = fmt_num(sb.get('period_invoiced'))
+            s_pay = fmt_num(sb.get('period_paid'))
+            s_due = fmt_num(sb.get('closing_balance'))
+            due_color = "#16a34a" if flt(sb.get('closing_balance')) < 0 else "#0f172a"
+            stn_rows += f"""
+                <tr>
+                    <td style="padding: 3px 5px; border: 1px solid #cbd5e1; font-weight: bold;">{frappe.utils.escape_html(stn_short)}</td>
+                    <td style="padding: 3px 5px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace;">{s_open}</td>
+                    <td style="padding: 3px 5px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #dc2626;">+ {s_inv}</td>
+                    <td style="padding: 3px 5px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; color: #166534;">- {s_pay}</td>
+                    <td style="padding: 3px 5px; border: 1px solid #cbd5e1; text-align: right; font-family: monospace; font-weight: bold; color: {due_color};">{s_due}</td>
+                </tr>
+            """
+        stn_bd_html = f"""
+        <div style="margin-top: 10px; margin-bottom: 10px;">
+            <div style="font-size: 8.5px; font-weight: bold; color: #1e3a8a; text-transform: uppercase; margin-bottom: 3px;">
+                ⛽ STATION BALANCES & OWED BREAKDOWN:
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 8.5px; border: 1px solid #cbd5e1;">
+                <thead>
+                    <tr style="background: #f1f5f9; text-transform: uppercase; font-size: 8px;">
+                        <th style="padding: 3px 5px; text-align: left; border: 1px solid #cbd5e1;">Station Location</th>
+                        <th style="padding: 3px 5px; text-align: right; border: 1px solid #cbd5e1;">Opening (B/F)</th>
+                        <th style="padding: 3px 5px; text-align: right; border: 1px solid #cbd5e1; color: #dc2626;">Invoiced (+)</th>
+                        <th style="padding: 3px 5px; text-align: right; border: 1px solid #cbd5e1; color: #166534;">Paid (-)</th>
+                        <th style="padding: 3px 5px; text-align: right; border: 1px solid #cbd5e1;">Net Owed (C/F)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {stn_rows}
+                </tbody>
+            </table>
+        </div>
+        """
+
     html = f"""
     <!DOCTYPE html>
     <html>
@@ -5919,6 +6292,8 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
             </tr>
         </table>
 
+        {stn_bd_html}
+
         <table class="ledger">
             <thead>
                 <tr>
@@ -5938,6 +6313,36 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
                 {rows_html}
             </tbody>
         </table>
+
+        {f'''
+        <div style="margin-top: 12px; margin-bottom: 10px;">
+            <div style="font-size: 8.5px; font-weight: bold; color: #1e3a8a; text-transform: uppercase; margin-bottom: 3px;">
+                ACCOUNT AGING ANALYSIS SUMMARY (AS OF {fmt_dt(data.get('end_date'))}):
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 8.5px; border: 1px solid #cbd5e1;">
+                <thead>
+                    <tr style="background: #f1f5f9; text-transform: uppercase; font-size: 8px;">
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #166534;">0 - 30 Days (Current)</th>
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #b45309;">31 - 60 Days</th>
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #c2410c;">61 - 90 Days</th>
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #dc2626;">91 - 120 Days</th>
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #991b1b;">120+ Days</th>
+                        <th style="padding: 4px 6px; text-align: right; border: 1px solid #cbd5e1; color: #1e1b4b; background: #eef2ff;">Total Due (KES)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #166534;">{fmt_num((data.get('aging') or {}).get('bucket_0_30'))}</td>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #b45309;">{fmt_num((data.get('aging') or {}).get('bucket_31_60'))}</td>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #c2410c;">{fmt_num((data.get('aging') or {}).get('bucket_61_90'))}</td>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #dc2626;">{fmt_num((data.get('aging') or {}).get('bucket_91_120'))}</td>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #991b1b;">{fmt_num((data.get('aging') or {}).get('bucket_120_plus'))}</td>
+                        <td style="padding: 5px 6px; text-align: right; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1; color: #1e1b4b; background: #eef2ff;">{fmt_num((data.get('aging') or {}).get('total_balance', data.get('closing_balance')))}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        ''' if data.get('aging') else ''}
 
         <div class="banking-box">
             <b>PAYMENT REMITTANCE INSTRUCTIONS:</b><br>
@@ -6216,11 +6621,19 @@ def get_monthly_volume_analysis(station=None, from_date=None, to_date=None, mont
         pg_data["nozzles"] = sorted(pg_data["nozzles"], key=lambda x: (x["product_type"], x["nozzle_id"]))
 
     # 8. Purchases (Fuel Injections)
-    purchases = frappe.get_all(
-        "Station Purchase",
-        filters={"shift": ["in", shift_names], "docstatus": ["<", 2]},
-        fields=["name", "shift", "supplier", "receiving_date", "document_invoice_number", "grand_total"]
-    )
+    purchases = frappe.db.sql("""
+        SELECT DISTINCT sp.name, sp.shift, sp.supplier, sp.receiving_date, sp.document_invoice_number, sp.grand_total
+        FROM `tabStation Purchase` sp
+        LEFT JOIN `tabShift` s ON sp.shift = s.name
+        WHERE (s.station = %(station)s OR sp.shift IN %(shift_names)s)
+          AND COALESCE(sp.receiving_date, sp.document_date) BETWEEN %(from_date)s AND %(to_date)s
+          AND sp.docstatus < 2
+    """, {
+        "station": station,
+        "shift_names": tuple(shift_names) if shift_names else ("",),
+        "from_date": from_date,
+        "to_date": to_date
+    }, as_dict=True)
     p_items = frappe.get_all(
         "Station Purchase Item",
         filters={"parent": ["in", [p.name for p in purchases]]},
@@ -7021,3 +7434,357 @@ def update_cash_transfer(entry_id, date=None, transaction_number=None, destinati
     doc.save(ignore_permissions=True)
     frappe.db.commit()
     return {"status": "success", "message": _("Cash Transfer updated successfully.")}
+
+
+# ==============================================================================
+# SERVICE BAY GREASE MATERIAL ISSUE (STORE -> SERVICE BAY)
+# ==============================================================================
+def _parse_grease_weight_kg(item_code, item_name=""):
+    """Extract KG weight per tin/unit from item name/code (e.g. '0.5KG' -> 0.5, '17KG' -> 17.0)."""
+    import re
+    txt = f"{item_code or ''} {item_name or ''}".upper()
+    m_kg = re.search(r'(\d+(?:\.\d+)?)\s*KG\b', txt)
+    if m_kg:
+        try:
+            return float(m_kg.group(1))
+        except Exception:
+            pass
+    m_g = re.search(r'(\d+(?:\.\d+)?)\s*(?:G|GM|GMS|GRAM|GRAMS)\b', txt)
+    if m_g:
+        try:
+            return round(float(m_g.group(1)) / 1000.0, 3)
+        except Exception:
+            pass
+    return 1.0
+
+
+def _get_or_create_greasing_cogs_account(company=None):
+    """Return 'Cost of Greasing Materials - <abbr>' under Cost of Goods Sold / Direct Expenses, creating if missing."""
+    if not company:
+        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+    acc_name = f"Cost of Greasing Materials - {abbr}"
+    if frappe.db.exists("Account", acc_name):
+        return acc_name
+
+    # Find parent group under Expense / Direct Expenses / Stock Expenses
+    parent = (
+        frappe.db.get_value("Account", {"company": company, "account_name": "Direct Expenses", "is_group": 1}, "name")
+        or frappe.db.get_value("Account", {"company": company, "account_name": "Stock Expenses", "is_group": 1}, "name")
+        or frappe.db.get_value("Account", {"company": company, "root_type": "Expense", "is_group": 1}, "name")
+    )
+    if parent:
+        try:
+            acc = frappe.get_doc({
+                "doctype": "Account",
+                "account_name": "Cost of Greasing Materials",
+                "parent_account": parent,
+                "company": company,
+                "root_type": "Expense",
+                "report_type": "Profit and Loss",
+                "account_type": "Cost of Goods Sold",
+                "is_group": 0
+            })
+            acc.insert(ignore_permissions=True)
+            frappe.db.commit()
+            return acc.name
+        except Exception:
+            pass
+
+    return (
+        frappe.db.get_value("Account", {"company": company, "account_type": "Cost of Goods Sold", "is_group": 0}, "name")
+        or f"Cost of Goods Sold - {abbr}"
+    )
+
+
+def _fetch_shift_grease_issues(shift_name):
+    """Return all submitted Material Issue Stock Entries tagged for a given shift."""
+    import re
+    if not shift_name:
+        return []
+    tag = f"[GREASE_ISSUE:{shift_name}]"
+    rows = frappe.db.sql("""
+        SELECT
+            se.name,
+            se.posting_date,
+            se.posting_time,
+            se.owner,
+            se.remarks,
+            sed.item_code,
+            sed.item_name,
+            sed.s_warehouse as warehouse,
+            sed.qty,
+            sed.basic_rate as valuation_rate,
+            sed.amount as total_cost
+        FROM `tabStock Entry` se
+        JOIN `tabStock Entry Detail` sed ON sed.parent = se.name
+        WHERE se.docstatus = 1
+          AND se.purpose = 'Material Issue'
+          AND se.remarks LIKE %s
+        ORDER BY se.creation DESC
+    """, (f"%{tag}%",), as_dict=True)
+
+    logs = []
+    for r in rows:
+        rem = r.get("remarks") or ""
+        m_kg = re.search(r'KG:\s*(\d+(?:\.\d+)?)', rem)
+        kg_added = float(m_kg.group(1)) if m_kg else round(flt(r["qty"]) * _parse_grease_weight_kg(r["item_code"], r["item_name"]), 2)
+        m_to = re.search(r'Issued To:\s*([^|]+)', rem)
+        issued_to = m_to.group(1).strip() if m_to else (r.get("owner") or "")
+        m_note = re.search(r'Note:\s*(.*)$', rem)
+        note = m_note.group(1).strip() if m_note else ""
+        logs.append({
+            "stock_entry": r["name"],
+            "posting_date": str(r["posting_date"]),
+            "item_code": r["item_code"],
+            "item_name": r["item_name"] or r["item_code"],
+            "warehouse": r["warehouse"],
+            "warehouse_short": (r["warehouse"] or "").replace(" - KIL", ""),
+            "qty": flt(r["qty"]),
+            "kg_added": round(kg_added, 2),
+            "valuation_rate": round(flt(r["valuation_rate"]), 2),
+            "total_cost": round(flt(r["total_cost"]), 2),
+            "issued_to": issued_to,
+            "note": note,
+            "owner": r.get("owner")
+        })
+    return logs
+
+
+@frappe.whitelist()
+def get_grease_issue_options(station=None, shift_name=None):
+    """Return all grease items across the station's Store/Forecourt warehouses plus this shift's grease issue log."""
+    if not station and shift_name:
+        station = frappe.db.get_value("Shift", shift_name, "station")
+
+    wh_clause = "is_group = 0 AND UPPER(name) NOT LIKE '%%TRANSIT%%' AND UPPER(name) NOT LIKE '%%WORK IN PROGRESS%%' AND UPPER(name) NOT LIKE '%%FINISHED GOODS%%'"
+    if station:
+        if "galana" in station.lower():
+            wh_clause += " AND UPPER(name) LIKE '%%GALANA%%'"
+        elif "poa" in station.lower() or "rubis" in station.lower():
+            wh_clause += " AND (UPPER(name) LIKE '%%POA%%' OR UPPER(name) LIKE '%%RUBIS%%')"
+
+    wh_rows = frappe.db.sql(f"SELECT name FROM `tabWarehouse` WHERE {wh_clause} ORDER BY name ASC", as_dict=True)
+    warehouses = [{"name": w["name"], "label": w["name"].replace(" - KIL", "")} for w in wh_rows]
+
+    all_grease_items = frappe.db.sql("""
+        SELECT
+            i.name as item_code,
+            i.item_name,
+            i.stock_uom,
+            COALESCE(i.valuation_rate, 0) as default_rate
+        FROM `tabItem` i
+        WHERE i.disabled = 0
+          AND i.is_stock_item = 1
+          AND (
+              UPPER(i.name) LIKE '%%GREASE%%'
+              OR UPPER(i.item_name) LIKE '%%GREASE%%'
+              OR UPPER(i.name) LIKE '%%EP2%%'
+              OR UPPER(i.item_name) LIKE '%%EP2%%'
+              OR UPPER(i.name) LIKE '%%EP3%%'
+              OR UPPER(i.item_name) LIKE '%%EP3%%'
+              OR UPPER(i.name) LIKE '%%EPLEX%%'
+              OR UPPER(i.item_name) LIKE '%%EPLEX%%'
+          )
+        ORDER BY i.item_name ASC
+    """, as_dict=True)
+
+    bins = frappe.db.sql("""
+        SELECT item_code, warehouse, actual_qty, valuation_rate
+        FROM `tabBin`
+    """, as_dict=True)
+    bin_map = {(b["item_code"], b["warehouse"]): b for b in bins}
+
+    items = []
+    for wh in warehouses:
+        wh_name = wh["name"]
+        wh_short = wh["label"]
+        for it in all_grease_items:
+            code = it["item_code"]
+            b = bin_map.get((code, wh_name), {})
+            qty = flt(b.get("actual_qty", 0.0))
+            rate = flt(b.get("valuation_rate")) or flt(it.get("default_rate")) or 0.0
+            # If rate is still 0 in this warehouse, fallback to any non-zero bin valuation rate
+            if not rate:
+                for (b_code, _), b_row in bin_map.items():
+                    if b_code == code and flt(b_row.get("valuation_rate")) > 0:
+                        rate = flt(b_row.get("valuation_rate"))
+                        break
+            # Find other station warehouses that have stock of this item
+            other_stock = []
+            for o_wh in warehouses:
+                if o_wh["name"] != wh_name:
+                    o_qty = flt((bin_map.get((code, o_wh["name"])) or {}).get("actual_qty", 0.0))
+                    if o_qty > 0:
+                        o_short = "Forecourt" if "forecourt" in o_wh["name"].lower() else ("Store" if "store" in o_wh["name"].lower() else o_wh["label"])
+                        other_stock.append({"warehouse": o_wh["name"], "label": o_short, "qty": o_qty})
+
+            kg_per_unit = _parse_grease_weight_kg(code, it["item_name"])
+            items.append({
+                "item_code": code,
+                "item_name": it["item_name"] or code,
+                "stock_uom": it["stock_uom"] or "Nos",
+                "warehouse": wh_name,
+                "warehouse_short": wh_short,
+                "actual_qty": qty,
+                "other_stock": other_stock,
+                "valuation_rate": round(rate, 2),
+                "kg_per_unit": kg_per_unit
+            })
+
+    roles = set(frappe.get_roles(frappe.session.user))
+    is_admin = (
+        frappe.session.user == "Administrator"
+        or "System Manager" in roles
+        or "Station Manager" in roles
+    )
+
+    return {
+        "station": station,
+        "warehouses": warehouses,
+        "items": items,
+        "issued_logs": _fetch_shift_grease_issues(shift_name),
+        "is_admin": is_admin
+    }
+
+
+@frappe.whitelist()
+def issue_grease_to_service_bay(shift_name, warehouse, item_code, qty=1, issued_to=None, notes=None):
+    """
+    Removes grease tin(s) from Store/Forecourt via a submitted Stock Entry (Material Issue),
+    posts exact valuation cost to Cost of Greasing Materials (Dr COGS / Cr Stock In Hand),
+    and adds the equivalent KG weight to the active Shift's grease_top_up.
+    """
+    qty = flt(qty)
+    if not shift_name or not frappe.db.exists("Shift", shift_name):
+        frappe.throw(_("Active Shift is required to issue grease."))
+    if qty <= 0:
+        frappe.throw(_("Quantity must be greater than 0."))
+    if not warehouse or not item_code:
+        frappe.throw(_("Source Warehouse and Grease Item are required."))
+
+    shift = frappe.get_doc("Shift", shift_name)
+    if shift.docstatus != 0:
+        frappe.throw(_("Cannot issue grease to a closed/submitted shift."))
+
+    avail_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty") or 0)
+    if avail_qty < qty:
+        frappe.throw(_("Insufficient stock in {0}. Available: {1}, Requested: {2}.").format(
+            warehouse.replace(" - KIL", ""), avail_qty, qty
+        ))
+
+    item_name = frappe.db.get_value("Item", item_code, "item_name") or item_code
+    kg_per_unit = _parse_grease_weight_kg(item_code, item_name)
+    kg_added = round(qty * kg_per_unit, 2)
+
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    cogs_account = _get_or_create_greasing_cogs_account(company)
+
+    # Resolve station Cost Center so P&L attributes Greasing COGS to the right station
+    cost_center = None
+    if shift.station:
+        if "galana" in shift.station.lower():
+            cost_center = frappe.db.get_value("Cost Center", {"company": company, "name": ["like", "%Galana%"], "is_group": 0}, "name")
+        elif "poa" in shift.station.lower() or "rubis" in shift.station.lower():
+            cost_center = frappe.db.get_value("Cost Center", {"company": company, "name": ["like", "%Rubis%"], "is_group": 0}, "name")
+    if not cost_center:
+        cost_center = frappe.db.get_value("Company", company, "cost_center")
+
+    issued_to_clean = (issued_to or frappe.session.user).strip()
+    notes_clean = (notes or "").strip()
+    remark = f"[GREASE_ISSUE:{shift_name}] Service Bay Grease Issue | Issued To: {issued_to_clean} | KG: {kg_added} | Note: {notes_clean}"
+
+    se = frappe.get_doc({
+        "doctype": "Stock Entry",
+        "stock_entry_type": "Material Issue",
+        "purpose": "Material Issue",
+        "company": company,
+        "posting_date": shift.shift_date or today(),
+        "set_posting_time": 1,
+        "remarks": remark,
+        "items": [{
+            "item_code": item_code,
+            "s_warehouse": warehouse,
+            "qty": qty,
+            "expense_account": cogs_account,
+            "cost_center": cost_center
+        }]
+    })
+    se.insert(ignore_permissions=True)
+    se.submit()
+
+    total_cost = round(sum(flt(i.amount) for i in se.items), 2)
+
+    # Automatically add KG to Shift's grease_top_up and recalculate grease_used
+    new_top_up = round(flt(shift.grease_top_up) + kg_added, 2)
+    new_used = round(max(0.0, flt(shift.grease_opening_balance) + new_top_up - flt(shift.grease_closing_balance)), 2)
+    frappe.db.set_value("Shift", shift_name, {
+        "grease_top_up": new_top_up,
+        "grease_used": new_used
+    }, update_modified=False)
+    frappe.db.commit()
+
+    return {
+        "status": "success",
+        "message": f"Issued {qty:g} × {item_name} ({kg_added:g} kg) to Service Bay. Stock Entry {se.name} submitted (COGS: KES {total_cost:,.2f}).",
+        "stock_entry": se.name,
+        "kg_added": kg_added,
+        "total_cost": total_cost,
+        "cogs_account": cogs_account,
+        "new_grease_top_up": new_top_up,
+        "new_grease_used": new_used,
+        "issued_logs": _fetch_shift_grease_issues(shift_name)
+    }
+
+
+@frappe.whitelist()
+def reverse_grease_issue(stock_entry_name, shift_name):
+    """
+    Admin safeguard: cancels a mistakenly issued Service Bay Grease Material Issue Stock Entry,
+    restoring Store/Forecourt stock, reversing the COGS GL entry, and deducting KG from grease_top_up.
+    """
+    import re
+    roles = set(frappe.get_roles(frappe.session.user))
+    if not (frappe.session.user == "Administrator" or "System Manager" in roles or "Station Manager" in roles):
+        frappe.throw(_("Only Administrators or Station Managers can reverse a grease issue."), frappe.PermissionError)
+
+    if not stock_entry_name or not frappe.db.exists("Stock Entry", stock_entry_name):
+        frappe.throw(_("Stock Entry {0} not found.").format(stock_entry_name))
+
+    se = frappe.get_doc("Stock Entry", stock_entry_name)
+    if se.docstatus != 1:
+        frappe.throw(_("Stock Entry {0} is already cancelled or not submitted.").format(stock_entry_name))
+
+    tag = f"[GREASE_ISSUE:{shift_name}]"
+    if tag not in (se.remarks or ""):
+        frappe.throw(_("Stock Entry {0} does not belong to Shift {1}.").format(stock_entry_name, shift_name))
+
+    m_kg = re.search(r'KG:\s*(\d+(?:\.\d+)?)', se.remarks or "")
+    kg_reversed = float(m_kg.group(1)) if m_kg else sum(
+        flt(i.qty) * _parse_grease_weight_kg(i.item_code, i.item_name) for i in se.items
+    )
+
+    se.cancel()
+
+    new_top_up = 0.0
+    new_used = 0.0
+    if shift_name and frappe.db.exists("Shift", shift_name):
+        shift = frappe.get_doc("Shift", shift_name)
+        new_top_up = round(max(0.0, flt(shift.grease_top_up) - kg_reversed), 2)
+        new_used = round(max(0.0, flt(shift.grease_opening_balance) + new_top_up - flt(shift.grease_closing_balance)), 2)
+        frappe.db.set_value("Shift", shift_name, {
+            "grease_top_up": new_top_up,
+            "grease_used": new_used
+        }, update_modified=False)
+
+    frappe.db.commit()
+
+    return {
+        "status": "success",
+        "message": f"Reversed {stock_entry_name}. Stock restored to warehouse, COGS reversed, and {kg_reversed:g} kg deducted from Top-Up.",
+        "kg_reversed": round(kg_reversed, 2),
+        "new_grease_top_up": new_top_up,
+        "new_grease_used": new_used,
+        "issued_logs": _fetch_shift_grease_issues(shift_name)
+    }
+

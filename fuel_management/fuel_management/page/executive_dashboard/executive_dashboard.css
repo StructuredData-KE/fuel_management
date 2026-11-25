@@ -41,3 +41,91 @@
     font-weight: 700 !important;
 }
 
+/* Modal centering & air-datepicker visibility */
+.modal.fade.show {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+
+.modal-dialog.modal-dialog-centered {
+    display: flex !important;
+    align-items: center !important;
+    min-height: calc(100vh - 3.5rem) !important;
+    margin: 1.75rem auto !important;
+}
+
+.datepicker {
+    z-index: 1065 !important;
+}
+
+/* Compact horizontal 5-card KPI strip for Balance Sheet */
+.exec-bs-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.exec-bs-kpi-strip .exec-card {
+    padding: 12px 14px;
+    border-radius: 10px;
+}
+
+.exec-bs-kpi-strip .exec-card-header {
+    margin-bottom: 6px;
+    align-items: center;
+}
+
+.exec-bs-kpi-strip .exec-card-title {
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.exec-bs-kpi-strip .exec-card-value {
+    font-size: 16px !important;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+    .exec-bs-kpi-strip {
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    }
+}
+
+.exec-bs-drill-row {
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.exec-bs-drill-row:hover {
+    background-color: #f0f9ff !important;
+}
+
+.exec-bs-drill-row.expanded {
+    background-color: #e0f2fe !important;
+}
+
+.exec-bs-drill-row .exec-bs-chevron {
+    display: inline-block;
+    font-size: 11px;
+    color: #94a3b8;
+    margin-right: 6px;
+    transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.exec-bs-drill-row:hover .exec-bs-chevron,
+.exec-bs-drill-row.expanded .exec-bs-chevron {
+    color: #0284c7;
+}
+
+.exec-bs-drill-row.expanded .exec-bs-chevron {
+    transform: rotate(90deg);
+}
+
+
+
+

@@ -41,6 +41,7 @@
   "grease_opening_balance",
   "grease_top_up",
   "grease_closing_balance",
+  "grease_closing_entered",
   "grease_used",
   "column_break_grease",
   "total_greasing_sales",
@@ -244,7 +245,8 @@
   {
    "fieldname": "grease_opening_balance",
    "fieldtype": "Float",
-   "label": "Grease Opening Balance (KG)"
+   "label": "Grease Opening Balance (KG)",
+   "read_only": 1
   },
   {
    "fieldname": "grease_top_up",
@@ -255,6 +257,13 @@
    "fieldname": "grease_closing_balance",
    "fieldtype": "Float",
    "label": "Grease Closing Balance (KG)"
+  },
+  {
+   "default": "0",
+   "fieldname": "grease_closing_entered",
+   "fieldtype": "Check",
+   "hidden": 1,
+   "label": "Grease Closing Balance Entered"
   },
   {
    "fieldname": "grease_used",

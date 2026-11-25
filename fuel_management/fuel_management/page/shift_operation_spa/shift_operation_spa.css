@@ -29,6 +29,19 @@
 [data-page-route="shift_operation_spa"] .container { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 0 !important; }
 [data-page-route="shift_operation_spa"] .frappe-card { margin: 0 !important; padding: 0 !important; border: none !important; max-width: 100% !important; width: 100% !important; }
 
+/* Frappe Desk Navbar & Awesomebar Protection (Never let Tailwind or SPA styles hide them) */
+header.navbar .collapse,
+header.navbar .navbar-collapse,
+.navbar-collapse.collapse,
+.navbar .search-bar {
+    visibility: visible !important;
+}
+.navbar .search-bar {
+    display: flex !important;
+    max-width: 300px !important;
+}
+
+
 
 
 /* Sidebar */
@@ -78,53 +91,259 @@
 .sidebar-nav {
     flex-grow: 1;
     overflow-y: auto;
+    padding: 0.35rem 0 1.75rem 0;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
 }
 
-.nav-section-title {
-    padding: 1.5rem 1.5rem 0.5rem 1.5rem;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    font-weight: 600;
-    color: var(--sidebar-label);
+.sidebar-nav::-webkit-scrollbar {
+    width: 5px;
+}
+.sidebar-nav::-webkit-scrollbar-track {
+    background: transparent;
+}
+.sidebar-nav::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.25);
+    border-radius: 9999px;
+}
+.sidebar-nav::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.45);
 }
 
-.nav-item {
+#sidebar {
+    background: linear-gradient(180deg, #172554 0%, #0f1b3d 100%) !important;
+    border-right: 1px solid rgba(59, 130, 246, 0.18) !important;
+}
+
+#sidebar.sidebar-collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    border-right: none !important;
+    overflow: hidden !important;
+    opacity: 0;
+    pointer-events: none;
+}
+
+/* Sticky Sidebar Search */
+.sidebar-search-wrap {
+    padding: 0.75rem 0.75rem 0.55rem 0.75rem;
+    border-bottom: 1px solid rgba(59, 130, 246, 0.15);
+    background: rgba(15, 23, 42, 0.22);
+}
+
+.sidebar-search-box {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1.5rem;
-    color: var(--sidebar-text);
+}
+
+.sidebar-search-icon {
+    position: absolute;
+    left: 0.7rem;
+    width: 14px;
+    height: 14px;
+    color: #93c5fd;
+    opacity: 0.75;
+    pointer-events: none;
+}
+
+.sidebar-search-input {
+    width: 100%;
+    background: rgba(30, 58, 138, 0.45);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    border-radius: 8px;
+    padding: 0.45rem 1.85rem 0.45rem 2.1rem;
+    font-size: 0.8rem;
+    color: #f8fafc;
+    outline: none;
+    transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+
+.sidebar-search-input::placeholder {
+    color: rgba(191, 219, 254, 0.6);
+}
+
+.sidebar-search-input:focus {
+    background: rgba(30, 58, 138, 0.72);
+    border-color: rgba(251, 191, 36, 0.65);
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.16);
+}
+
+.sidebar-search-clear {
+    position: absolute;
+    right: 0.45rem;
+    width: 20px;
+    height: 20px;
+    border: none;
+    background: rgba(148, 163, 184, 0.2);
+    color: #e2e8f0;
+    border-radius: 9999px;
+    font-size: 0.9rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.sidebar-search-clear:hover {
+    background: rgba(251, 191, 36, 0.3);
+    color: #fbbf24;
+}
+
+.sidebar-search-clear.hidden {
+    display: none !important;
+}
+
+.sidebar-search-hidden {
+    display: none !important;
+}
+
+.sidebar-search-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 2rem 1rem;
+    color: rgba(191, 219, 254, 0.6);
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.sidebar-search-empty svg {
+    width: 22px;
+    height: 22px;
+    opacity: 0.6;
+}
+
+.sidebar-search-empty.hidden {
+    display: none !important;
+}
+
+/* Collapsible Nav Groups */
+.nav-group {
+    padding: 0.25rem 0;
+}
+
+.nav-group + .nav-group {
+    border-top: 1px solid rgba(59, 130, 246, 0.12);
+    margin-top: 0.2rem;
+    padding-top: 0.35rem;
+}
+
+.nav-section-title,
+.nav-group-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.95rem 0.35rem 1rem;
+    font-size: 0.67rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    color: #60a5fa;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    text-align: left;
+    transition: color 0.15s;
+}
+
+.nav-group-toggle:hover {
+    color: #93c5fd;
+}
+
+.nav-chevron {
+    width: 13px;
+    height: 13px;
+    opacity: 0.65;
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.nav-group.collapsed .nav-chevron {
+    transform: rotate(-90deg);
+}
+
+.nav-group.collapsed .nav-group-items {
+    display: none;
+}
+
+.nav-group-items {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0.1rem 0.5rem;
+}
+
+#spa-layout-container .nav-item,
+.sidebar-nav .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 0.68rem;
+    padding: 0.54rem 0.78rem;
+    color: #cbd5e1;
     text-decoration: none;
     font-weight: 500;
-    font-size: 0.875rem;
-    transition: all 0.2s;
+    font-size: 0.835rem;
+    line-height: 1.25;
+    border-radius: 8px;
+    border-left: 3px solid transparent;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
     cursor: pointer;
 }
 
-.nav-item svg {
-    width: 20px;
-    height: 20px;
+#spa-layout-container .nav-item svg,
+.sidebar-nav .nav-item svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    color: #93c5fd;
+    opacity: 0.85;
+    transition: color 0.18s ease, opacity 0.18s ease;
 }
 
-.nav-item:hover {
-    background: var(--sidebar-hover);
-    color: var(--sidebar-text-active);
+#spa-layout-container .nav-item:hover,
+.sidebar-nav .nav-item:hover {
+    background: rgba(59, 130, 246, 0.18);
+    color: #ffffff;
 }
 
-.nav-item:hover svg {
-    color: var(--sidebar-text-active);
+#spa-layout-container .nav-item:hover svg,
+.sidebar-nav .nav-item:hover svg {
+    color: #ffffff;
+    opacity: 1;
 }
 
-.nav-item.active {
-    background: var(--sidebar-active);
-    color: var(--sidebar-amber);
-    border-left: 4px solid var(--sidebar-amber-border);
-    padding-left: 1.25rem;
+#spa-layout-container .nav-item.active,
+.sidebar-nav .nav-item.active {
+    background: linear-gradient(90deg, rgba(245, 158, 11, 0.18) 0%, rgba(30, 58, 138, 0.55) 100%);
+    color: #fbbf24;
+    font-weight: 600;
+    border-left: 3px solid #f59e0b;
 }
 
-.nav-item.active svg {
-    color: var(--sidebar-amber);
+#spa-layout-container .nav-item.active svg,
+.sidebar-nav .nav-item.active svg {
+    color: #fbbf24;
+    opacity: 1;
+}
+
+.nav-admin-badge {
+    margin-left: auto;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    flex-shrink: 0;
 }
 
 /* Main Content */
@@ -133,17 +352,17 @@
 /* Topbar */
 
 
-.topbar-left h2 {
+#spa-layout-container .topbar-left h2 {
     display: none;
 }
 
-.topbar-right {
+#spa-layout-container .topbar-right {
     display: flex;
     align-items: center;
     gap: 1.5rem;
 }
 
-.search-bar {
+#spa-layout-container .search-bar {
     display: flex;
     align-items: center;
     background: var(--main-bg);
@@ -151,13 +370,13 @@
     border-radius: 50px;
     width: 250px;
 }
-.search-bar svg {
+#spa-layout-container .search-bar svg {
     width: 16px;
     height: 16px;
     color: var(--text-secondary);
     margin-right: 0.5rem;
 }
-.search-bar input {
+#spa-layout-container .search-bar input {
     border: none;
     background: transparent;
     outline: none;
@@ -165,17 +384,17 @@
     font-family: inherit;
 }
 
-.notification-icon {
+#spa-layout-container .notification-icon {
     position: relative;
     color: var(--text-secondary);
     cursor: pointer;
 }
-.notification-icon svg {
+#spa-layout-container .notification-icon svg {
     width: 24px;
     height: 24px;
 }
 
-.badge {
+#spa-layout-container .badge {
     padding: 0.4rem 1rem;
     border-radius: 50px;
     font-size: 0.85rem;

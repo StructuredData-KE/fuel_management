@@ -14,6 +14,19 @@ frappe.pages['executive_dashboard'].on_page_load = function(wrapper) {
         $('.page-head').hide();
         $('#page-desktop').hide();
         
+        // Auto-restore standard Frappe elements when navigating away from Executive Dashboard
+        function restore_frappe_elements() {
+            var route = frappe.get_route();
+            if (!route || route[0] !== 'executive_dashboard') {
+                $('.navbar').show();
+                $('.page-head').show();
+                $('#page-desktop').show();
+                $('body').removeAttr('data-route');
+            }
+        }
+        $(document).off('page-change.exec_dash').on('page-change.exec_dash', restore_frappe_elements);
+        $(window).off('hashchange.exec_dash').on('hashchange.exec_dash', restore_frappe_elements);
+        
         try {
             frappe.ui.toolbar.toggle_full_width(true);
         } catch(e) {}
@@ -142,13 +155,39 @@ function init_spa_ui(wrapper) {
                 load_tank_levels(wrapper, station);
                 fetch_inventory_report($(wrapper));
             } else if (target === 'tab-reconciliations') {
+                mount_holding_statement_switcher(wrapper, 'tab-reconciliations', 'payments', 'Payments Holding');
                 init_reconciliation_module(wrapper);
                 load_reconciliation_data(wrapper);
             } else if (target === 'tab-shorts-report') {
                 init_exec_shorts_report(wrapper);
             } else if (target === 'tab-topups') {
+                const navStation = $(this).attr('data-station');
+                if (navStation) {
+                    window.ACTIVE_STATION = navStation;
+                    $(wrapper).find('#exec-global-station-select, #exec-header-station-select').val(navStation);
+                    let topupsBadgeText = navStation === 'RUBIS POA PLACE' ? 'Rubis Poa Place' : navStation;
+                    $(wrapper).find('#exec-topups-station-badge').text(topupsBadgeText);
+                    if (window.TOPUPS_STATE && window.TOPUPS_STATE.selected_items) {
+                        window.TOPUPS_STATE.selected_items.clear();
+                    }
+                }
+                mount_holding_statement_switcher(wrapper, 'tab-topups', 'topups', 'Top Ups Holding');
                 load_topups_statement(wrapper);
             } else if (target === 'tab-cards-holding') {
+                const navStation = $(this).attr('data-station');
+                if (navStation) {
+                    window.ACTIVE_STATION = navStation;
+                    $(wrapper).find('#exec-global-station-select, #exec-header-station-select').val(navStation);
+                    if (window.CARDS_HOLDING_STATE) {
+                        window.CARDS_HOLDING_STATE.page = 1;
+                        window.CARDS_HOLDING_STATE.card_type = 'ALL';
+                        if (window.CARDS_HOLDING_STATE.selected_items) {
+                            window.CARDS_HOLDING_STATE.selected_items.clear();
+                        }
+                        window.CARDS_HOLDING_STATE.active_selected_card_type = null;
+                    }
+                }
+                mount_holding_statement_switcher(wrapper, 'tab-cards-holding', 'cards', 'Cards Holding');
                 init_cards_holding(wrapper);
             } else if (target === 'tab-mpesa-reconciliation') {
                 const tillName = $(this).attr('data-till');
@@ -167,11 +206,14 @@ function init_spa_ui(wrapper) {
                     load_mpesa_reconciliation_data(wrapper);
                 }
             } else if (target === 'tab-purchases-reconciliation') {
+                mount_holding_statement_switcher(wrapper, 'tab-purchases-reconciliation', 'creditors', 'Creditors Holding');
                 init_purchases_reconciliation(wrapper);
             } else if (target === 'tab-volume-tracker') {
                 init_exec_volume_tracker(wrapper);
             } else if (target === 'tab-shift-reports') {
                 init_exec_shift_reports(wrapper);
+            } else if (target === 'tab-transfer-history') {
+                init_exec_transfer_history(wrapper);
             }
 
             // Close sidebar on mobile
@@ -196,11 +238,21 @@ function init_spa_ui(wrapper) {
         }
     });
 
+    // Helper to pick matching station nav item when switching holding tabs
+    function find_matching_nav_item(targetTab) {
+        let curSt = window.ACTIVE_STATION || $(wrapper).find('#exec-global-station-select').val() || '';
+        if (curSt) {
+            let exact = $(wrapper).find(`.exec-nav-item[data-tab="${targetTab}"][data-station="${curSt}"]`);
+            if (exact.length) return exact;
+        }
+        return $(wrapper).find(`.exec-nav-item[data-tab="${targetTab}"]`).first();
+    }
+
     // Top Holding Accounts Switcher (Top Ups Holding vs Cards Holding vs M-Pesa Recon)
     $(wrapper).find('.exec-holding-top-switch').off('click').on('click', function(e) {
         e.preventDefault();
         let targetTab = $(this).data('target-tab');
-        let navItem = $(wrapper).find(`.exec-nav-item[data-tab="${targetTab}"]`);
+        let navItem = find_matching_nav_item(targetTab);
         let parentSec = navItem.closest('.exec-nav-section-wrapper');
         if (parentSec.length) {
             parentSec.find('.exec-nav-section-header').removeClass('collapsed');
@@ -211,8 +263,10 @@ function init_spa_ui(wrapper) {
         $(wrapper).find('.exec-main').hide();
         $(wrapper).find('#' + targetTab).show();
         if (targetTab === 'tab-topups') {
+            mount_holding_statement_switcher(wrapper, 'tab-topups', 'topups', 'Top Ups Holding');
             load_topups_statement(wrapper);
         } else if (targetTab === 'tab-cards-holding') {
+            mount_holding_statement_switcher(wrapper, 'tab-cards-holding', 'cards', 'Cards Holding');
             init_cards_holding(wrapper);
         } else if (targetTab === 'tab-mpesa-reconciliation') {
             init_exec_mpesa_reconciliation(wrapper);
@@ -223,7 +277,7 @@ function init_spa_ui(wrapper) {
     $(wrapper).find('.exec-recon-top-switch').off('click').on('click', function(e) {
         e.preventDefault();
         let targetTab = $(this).data('target-tab');
-        let navItem = $(wrapper).find(`.exec-nav-item[data-tab="${targetTab}"]`);
+        let navItem = find_matching_nav_item(targetTab);
         let parentSec = navItem.closest('.exec-nav-section-wrapper');
         if (parentSec.length) {
             parentSec.find('.exec-nav-section-header').removeClass('collapsed');
@@ -372,14 +426,8 @@ function init_spa_ui(wrapper) {
         let labelText = selectedStation ? (selectedStation === 'RUBIS POA PLACE' ? 'Rubis Poa Place' : selectedStation) : 'Consolidated';
         $(wrapper).find('#exec-pnl-station-badge').text(labelText);
 
-        // Synchronize Balance Sheet station pills
-        $(wrapper).find('#exec-bs-station-tabs .exec-bs-station-btn').removeClass('active').css({'background': 'transparent', 'color': '#64748b', 'font-weight': '600', 'box-shadow': 'none'});
-        let $bsPill = $(wrapper).find(`#exec-bs-station-tabs .exec-bs-station-btn[data-station="${selectedStation}"]`);
-        if (!$bsPill.length && !selectedStation) {
-            $bsPill = $(wrapper).find('#exec-bs-station-tabs .exec-bs-station-btn[data-station=""]');
-        }
-        $bsPill.addClass('active').css({'background': '#fff', 'color': '#0284c7', 'font-weight': '700', 'box-shadow': '0 1px 2px rgba(0,0,0,0.06)'});
-        $(wrapper).find('#exec-bs-station-badge').text(labelText);
+        // Balance Sheet is always company-wide consolidated (matches ERPNext Balance Sheet)
+        $(wrapper).find('#exec-bs-station-badge').text('Consolidated');
 
         // Synchronize Shorts Report station badge
         let shortsBadgeText = selectedStation ? (selectedStation === 'RUBIS POA PLACE' ? 'Rubis Poa Place' : selectedStation) : 'All Stations (Consolidated)';
@@ -2261,6 +2309,11 @@ window.init_debtors_module = function(wrapper) {
         window.filter_customer_statement_by_vehicle(veh);
     });
 
+    $wrapper.off('change', '#stmt-station-select').on('change', '#stmt-station-select', function() {
+        let st = $(this).val();
+        window.filter_customer_statement_by_station(st);
+    });
+
     $wrapper.off('click', '.stmt-veh-chip').on('click', '.stmt-veh-chip', function(e) {
         e.preventDefault();
         let veh = $(this).attr('data-vehicle') || '';
@@ -2750,6 +2803,11 @@ window.render_customer_statement = function(data) {
     window.filter_customer_statement_by_vehicle(currentVeh);
 };
 
+window.filter_customer_statement_by_station = function(selected_st) {
+    window.DEBTORS_STATE.selected_station = selected_st || '';
+    window.filter_customer_statement_by_vehicle(window.DEBTORS_STATE.selected_vehicle || '');
+};
+
 window.filter_customer_statement_by_vehicle = function(selected_veh) {
     const $w = $(window.DEBTORS_STATE.wrapper || document);
     let data = window.DEBTORS_STATE.statement_data;
@@ -2757,9 +2815,11 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
 
     let veh = (selected_veh || '').trim().toUpperCase();
     window.DEBTORS_STATE.selected_vehicle = veh;
+    let st = (window.DEBTORS_STATE.selected_station || '').trim();
 
-    // Update select dropdown
+    // Update select dropdowns
     $w.find('#stmt-vehicle-select').val(veh);
+    $w.find('#stmt-station-select').val(st);
 
     // Update chip active styles
     $w.find('.stmt-veh-chip').each(function() {
@@ -2782,19 +2842,29 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
     });
 
     let allTxns = data.transactions || [];
-    let txns = veh ? allTxns.filter(t => (t.vehicle_registration || '').trim().toUpperCase() === veh) : allTxns;
+    let txns = allTxns;
+    if (veh) {
+        txns = txns.filter(t => (t.vehicle_registration || '').trim().toUpperCase() === veh);
+    }
+    if (st) {
+        txns = txns.filter(t => (t.station || 'RUBIS POA PLACE').toLowerCase().includes(st.toLowerCase()));
+    }
 
+    let isFiltered = Boolean(veh || st);
     let openBal = Number(data.opening_balance || 0);
     let totalLitres = txns.reduce((sum, t) => sum + (Number(t.quantity) || 0), 0);
-    let periodInvoices = veh ? txns.reduce((sum, t) => sum + (Number(t.debit) || 0), 0) : Number(data.period_invoices != null ? data.period_invoices : (data.period_debits || 0));
-    let periodPayments = veh ? txns.reduce((sum, t) => sum + (Number(t.credit) || 0), 0) : Number(data.period_payments != null ? data.period_payments : (data.period_credits || 0));
+    let periodInvoices = isFiltered ? txns.reduce((sum, t) => sum + (Number(t.debit) || 0), 0) : Number(data.period_invoices != null ? data.period_invoices : (data.period_debits || 0));
+    let periodPayments = isFiltered ? txns.reduce((sum, t) => sum + (Number(t.credit) || 0), 0) : Number(data.period_payments != null ? data.period_payments : (data.period_credits || 0));
     let clBal = Number(data.closing_balance != null ? data.closing_balance : (openBal + periodInvoices - periodPayments));
 
     // Update KPI summary cards
     $w.find('#stmt-kpi-opening').text(format_kes(openBal));
     $w.find('#stmt-kpi-litres').text(`${totalLitres.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} L`);
-    if (veh) {
-        $w.find('#stmt-kpi-litres-sub').text(`Filtered: ${veh}`);
+    if (veh || st) {
+        let filterLabels = [];
+        if (st) filterLabels.push(st.includes('Galana') ? 'Galana' : 'Poa Place');
+        if (veh) filterLabels.push(veh);
+        $w.find('#stmt-kpi-litres-sub').text(`Filtered: ${filterLabels.join(' • ')}`);
         $w.find('#stmt-kpi-invoices').text(format_kes(periodInvoices));
     } else {
         $w.find('#stmt-kpi-litres-sub').text('Total Fuel Volume');
@@ -2805,10 +2875,11 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
 
     let rowsHtml = '';
 
-    // 1. Opening Balance Row (9 columns)
+    // 1. Opening Balance Row (10 columns)
     rowsHtml += `
         <tr style="background: #f8fafc; font-weight: 700; border-bottom: 1px solid #e2e8f0;">
             <td style="padding: 5px 8px; color: #475569; white-space: nowrap; font-size: 0.75rem; vertical-align: middle;">${data.start_date ? frappe.datetime.str_to_user(data.start_date) : '--'}</td>
+            <td style="padding: 5px 8px; vertical-align: middle; font-size: 0.68rem; color: #64748b; font-weight: 700; text-align: center;">ALL</td>
             <td style="padding: 5px 8px; vertical-align: middle;">
                 <span style="background: #e2e8f0; color: #334155; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; text-transform: uppercase;">OPENING B/F</span>
             </td>
@@ -2822,14 +2893,14 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
         </tr>
     `;
 
-    // 2. Transaction Rows (9 columns)
+    // 2. Transaction Rows (10 columns)
     if (txns.length === 0) {
-        let msg = veh 
-            ? `No transactions found for vehicle ${veh} during this period (${frappe.datetime.str_to_user(data.start_date)} to ${frappe.datetime.str_to_user(data.end_date)}).`
+        let msg = isFiltered 
+            ? `No transactions found matching filters during this period (${frappe.datetime.str_to_user(data.start_date)} to ${frappe.datetime.str_to_user(data.end_date)}).`
             : `No new invoices or payments recorded during this period (${frappe.datetime.str_to_user(data.start_date)} to ${frappe.datetime.str_to_user(data.end_date)}).`;
         rowsHtml += `
             <tr>
-                <td colspan="9" style="padding: 1.25rem; text-align: center; color: #64748b; font-style: italic; font-size: 0.82rem; background: #ffffff;">
+                <td colspan="10" style="padding: 1.25rem; text-align: center; color: #64748b; font-style: italic; font-size: 0.82rem; background: #ffffff;">
                     ${escape_debtor_html(msg)}
                 </td>
             </tr>
@@ -2896,11 +2967,23 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
                 detailsHtml = `<span style="color: #334155; font-size: 0.78rem;">${escape_debtor_html(t.description || '--').replace(/\s*\|\s*/g, ' <span style="color:#cbd5e1;">•</span> ')}</span>`;
             }
 
+            let stName = (t.station || '').trim();
+            let isGalana = stName.toLowerCase().includes('galana');
+            let isPoa = stName.toLowerCase().includes('poa') || stName.toLowerCase().includes('rubis');
+            let stBadge = isGalana
+                ? `<span style="background: #fef3c7; color: #92400e; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; border: 1px solid #fde68a; white-space: nowrap;">⛽ Galana</span>`
+                : (isPoa
+                    ? `<span style="background: #e0f2fe; color: #0369a1; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; border: 1px solid #bae6fd; white-space: nowrap;">⛽ Poa Place</span>`
+                    : (stName ? `<span style="background: #f1f5f9; color: #475569; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; border: 1px solid #cbd5e1; white-space: nowrap;">⛽ ${escape_debtor_html(stName)}</span>` : `<span style="color: #94a3b8; font-size: 0.72rem;">--</span>`)
+                );
+
+
             let litresDisplay = qty > 0 ? `<span style="color: #0284c7; font-family: monospace; font-weight: 700;">${qty.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} L</span>` : `<span style="color: #94a3b8; font-family: monospace;">--</span>`;
 
             rowsHtml += `
                 <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
                     <td style="padding: 5px 8px; color: #334155; white-space: nowrap; font-size: 0.75rem; vertical-align: middle;">${t.date ? frappe.datetime.str_to_user(t.date) : '--'}</td>
+                    <td style="padding: 5px 8px; vertical-align: middle;">${stBadge}</td>
                     <td style="padding: 5px 8px; vertical-align: middle;">${badgeHtml}</td>
                     <td style="padding: 5px 8px; vertical-align: middle;">${refHtml}</td>
                     <td style="padding: 5px 8px; vertical-align: middle;">${vehHtml}</td>
@@ -2919,6 +3002,8 @@ window.filter_customer_statement_by_vehicle = function(selected_veh) {
     // Update Foot
     $w.find('#debtors-statement-foot').show();
     $w.find('#stmt-foot-date').text(data.end_date ? frappe.datetime.str_to_user(data.end_date) : '--');
+    let footStLabel = st ? (st.includes('Galana') ? 'Galana' : 'Poa Place') : 'All';
+    $w.find('#stmt-foot-station').text(footStLabel);
     $w.find('#stmt-foot-vehicle-label').text(veh ? veh : 'All Fleet');
     $w.find('#stmt-foot-litres').text(`${totalLitres.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} L`);
     $w.find('#stmt-foot-invoices').text(format_num_only(periodInvoices));
@@ -3237,7 +3322,9 @@ window.save_debtors_statement_pdf = function() {
     frappe.show_alert({ message: "Generating PDF Statement...", indicator: "blue" });
     
     let vehParam = veh ? `&vehicle=${encodeURIComponent(veh)}` : '';
-    let url = `/api/method/fuel_management.fuel_management.api.download_debtors_statement_pdf?customer=${encodeURIComponent(cust_id)}&start_date=${encodeURIComponent(start_date)}&end_date=${encodeURIComponent(end_date)}&station=${encodeURIComponent(station)}${vehParam}`;
+    let selected_st = window.DEBTORS_STATE.selected_station || '';
+    let stParam = selected_st ? `&filter_station=${encodeURIComponent(selected_st)}` : '';
+    let url = `/api/method/fuel_management.fuel_management.api.download_debtors_statement_pdf?customer=${encodeURIComponent(cust_id)}&start_date=${encodeURIComponent(start_date)}&end_date=${encodeURIComponent(end_date)}&station=${encodeURIComponent(station)}${vehParam}${stParam}`;
     
     let link = document.createElement('a');
     link.href = url;
@@ -3259,11 +3346,19 @@ window.print_debtors_statement = function() {
     let cust = data.customer || {};
     let allTxns = data.transactions || [];
     let veh = (window.DEBTORS_STATE.selected_vehicle || '').trim().toUpperCase();
-    let txns = veh ? allTxns.filter(t => (t.vehicle_registration || '').trim().toUpperCase() === veh) : allTxns;
+    let st = (window.DEBTORS_STATE.selected_station || '').trim();
+    let txns = allTxns;
+    if (veh) {
+        txns = txns.filter(t => (t.vehicle_registration || '').trim().toUpperCase() === veh);
+    }
+    if (st) {
+        txns = txns.filter(t => (t.station || 'RUBIS POA PLACE').toLowerCase().includes(st.toLowerCase()));
+    }
 
+    let isFiltered = Boolean(veh || st);
     let totalLitres = txns.reduce((sum, t) => sum + (Number(t.quantity) || 0), 0);
-    let periodInvoices = veh ? txns.reduce((sum, t) => sum + (Number(t.debit) || 0), 0) : Number(data.period_invoices != null ? data.period_invoices : (data.period_debits || 0));
-    let periodPayments = veh ? txns.reduce((sum, t) => sum + (Number(t.credit) || 0), 0) : Number(data.period_payments != null ? data.period_payments : (data.period_credits || 0));
+    let periodInvoices = isFiltered ? txns.reduce((sum, t) => sum + (Number(t.debit) || 0), 0) : Number(data.period_invoices != null ? data.period_invoices : (data.period_debits || 0));
+    let periodPayments = isFiltered ? txns.reduce((sum, t) => sum + (Number(t.credit) || 0), 0) : Number(data.period_payments != null ? data.period_payments : (data.period_credits || 0));
     let stationName = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || (frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || "RUBIS ENERGY - KILIBET SERVICE STATION";
 
     let rowsHtml = '';
@@ -3271,6 +3366,7 @@ window.print_debtors_statement = function() {
     rowsHtml += `
         <tr style="background: #f8fafc; font-weight: bold;">
             <td>${frappe.datetime.str_to_user(data.start_date)}</td>
+            <td style="text-align: center; color: #64748b; font-size: 8px;">ALL</td>
             <td>OPENING B/F</td>
             <td>--</td>
             <td>--</td>
@@ -3309,9 +3405,18 @@ window.print_debtors_statement = function() {
 
         let qtyStr = qty > 0 ? `${qty.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} L` : '--';
 
+        let stName = t.station || 'RUBIS POA PLACE';
+        let stLower = stName.toLowerCase();
+        let isGalana = stLower.includes('galana');
+        let isPoa = stLower.includes('poa') || stLower.includes('rubis');
+        let stShort = isGalana ? 'Galana' : (isPoa ? 'Poa Place' : escape_debtor_html(stName));
+        let stColor = isGalana ? '#92400e' : (isPoa ? '#0369a1' : '#065f46');
+        let stBg = isGalana ? '#fef3c7' : (isPoa ? '#e0f2fe' : '#d1fae5');
+
         rowsHtml += `
             <tr>
                 <td>${frappe.datetime.str_to_user(t.date)}</td>
+                <td style="text-align: center;"><span style="background: ${stBg}; color: ${stColor}; padding: 1px 4px; border-radius: 3px; font-weight: bold; font-size: 8px;">${stShort}</span></td>
                 <td>${escape_debtor_html(t.voucher_type || t.ref_type || 'TXN')}</td>
                 <td><b>${escape_debtor_html(refStr)}</b></td>
                 <td style="font-family: monospace; font-weight: bold;">${escape_debtor_html(vehStr)}</td>
@@ -3325,12 +3430,32 @@ window.print_debtors_statement = function() {
     });
 
     // Closing balance
+    let formatStationShort = (s) => {
+        if (!s) return 'All';
+        let sl = s.toLowerCase();
+        if (sl.includes('galana')) return 'Galana';
+        if (sl.includes('poa') || sl.includes('rubis')) return 'Poa Place';
+        return escape_debtor_html(s);
+    };
+    let formatStationFull = (s) => {
+        if (!s) return 'All Stations';
+        let sl = s.toLowerCase();
+        if (sl.includes('galana')) return 'Galana Annex';
+        if (sl.includes('poa') || sl.includes('rubis')) return 'Rubis Poa Place';
+        return escape_debtor_html(s);
+    };
+    let filterFootLabel = [];
+    if (st) filterFootLabel.push(formatStationShort(st));
+    if (veh) filterFootLabel.push(veh);
+    let footLabel = filterFootLabel.length > 0 ? filterFootLabel.join(' • ') : 'All Fleet';
+
     rowsHtml += `
         <tr style="background: #eef2ff; font-weight: bold; border-top: 2px solid #0f172a;">
             <td>${frappe.datetime.str_to_user(data.end_date)}</td>
+            <td style="text-align: center; font-size: 8px; color: #475569;">${st ? formatStationShort(st) : 'All'}</td>
             <td>CLOSING C/F</td>
             <td>--</td>
-            <td style="font-family: monospace; font-weight: bold;">${veh ? escape_debtor_html(veh) : 'All Fleet'}</td>
+            <td style="font-family: monospace; font-weight: bold;">${escape_debtor_html(footLabel)}</td>
             <td>TOTALS (VOLUME / INVOICED / PAID / DUE)</td>
             <td style="text-align: right; font-family: monospace; color: #0284c7; font-weight: bold;">${totalLitres.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})} L</td>
             <td style="text-align: right; font-family: monospace; color: #dc2626;">${format_num_only(periodInvoices)}</td>
@@ -3339,7 +3464,10 @@ window.print_debtors_statement = function() {
         </tr>
     `;
 
-    let vehSubHeader = veh ? `<div style="font-size: 11px; color: #0284c7; margin-top: 3px;"><b>Filtered Vehicle:</b> ${escape_debtor_html(veh)}</div>` : '';
+    let filterSubHeader = [];
+    if (st) filterSubHeader.push(`<b>Station:</b> ${formatStationFull(st)}`);
+    if (veh) filterSubHeader.push(`<b>Vehicle:</b> ${escape_debtor_html(veh)}`);
+    let vehSubHeader = filterSubHeader.length > 0 ? `<div style="font-size: 11px; color: #0284c7; margin-top: 3px;">${filterSubHeader.join(' &bull; ')}</div>` : '';
 
     let html = `
         <!DOCTYPE html>
@@ -3418,6 +3546,7 @@ window.print_debtors_statement = function() {
                 <thead>
                     <tr>
                         <th style="width: 65px;">Date</th>
+                        <th style="width: 65px;">Station</th>
                         <th style="width: 75px;">Type</th>
                         <th style="width: 80px;">Reference #</th>
                         <th style="width: 85px;">Vehicle Plate</th>
@@ -4289,27 +4418,35 @@ function open_topup_reconciliation_modal(wrapper, topup_records) {
     }
 
     let summaryHtml = `
-        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-bottom: 16px;">
-            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-                <span style="color: #64748b;">Station:</span>
-                <strong style="color: #0f172a;">${defaultStation || 'All / Selected Station'}</strong>
+        <div style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="background: #e0f2fe; color: #0284c7; border: 1px solid #bae6fd; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase;">
+                        <i class="fa fa-map-marker mr-1"></i> ${defaultStation || 'All Stations'}
+                    </span>
+                    <span style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a; padding: 3px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                        <i class="fa fa-truck mr-1"></i> ${defaultSupplier}
+                    </span>
+                </div>
+                <div style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 3px 10px; border-radius: 9999px; font-size: 11px; font-weight: 700;">
+                    <i class="fa fa-check-square-o mr-1"></i> <strong>${topup_records.length}</strong> top-up(s) selected
+                </div>
             </div>
-            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-                <span style="color: #64748b;">Supplier:</span>
-                <strong style="color: #0f172a;">${defaultSupplier}</strong>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 6px;">
-                <span style="color: #64748b;">Top-ups Selected:</span>
-                <span style="font-weight: 700; color: #b45309;">${topup_records.length} entry(ies)</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; border-top: 1px dashed #cbd5e1; padding-top: 8px; margin-top: 8px;">
-                <span style="color: #0f172a;">Total Holding to Clear:</span>
-                <span style="font-family: monospace; color: #16a34a; font-size: 15px;">${format_currency(totalAmount, "KES")}</span>
-            </div>
-            <div style="margin-top: 10px; padding: 8px 10px; border-radius: 6px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 11px; color: #1e40af; line-height: 1.4;">
-                <strong>Accounting Posting:</strong><br>
-                • <strong>Debit:</strong> Station Top-Up Holding Account (Clears Holding Asset balance)<br>
-                • <strong>Credit:</strong> Supplier Account (${defaultCreditAccount})
+            
+            <div style="display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; align-items: center;">
+                <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; box-shadow: 0 1px 2px rgba(0,0,0,0.02);">
+                    <div style="font-size: 10.5px; text-transform: uppercase; font-weight: 700; color: #64748b; letter-spacing: 0.5px; margin-bottom: 2px;">
+                        Total Holding Amount to Clear
+                    </div>
+                    <div style="font-size: 22px; font-weight: 800; font-family: monospace; color: #16a34a; letter-spacing: -0.5px;">
+                        ${format_currency(totalAmount, "KES")}
+                    </div>
+                </div>
+                <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 12px; font-size: 11px; color: #1e40af; line-height: 1.45;">
+                    <div style="font-weight: 700; font-size: 10.5px; text-transform: uppercase; color: #1d4ed8; margin-bottom: 2px;">GL Posting Impact</div>
+                    <div>• <strong style="color: #1e3a8a;">Dr:</strong> Station Top-Up Holding Account</div>
+                    <div>• <strong style="color: #1e3a8a;">Cr:</strong> <span id="summary-credit-account-label" style="font-weight: 700;">${defaultCreditAccount}</span></div>
+                </div>
             </div>
         </div>
     `;
@@ -4323,19 +4460,21 @@ function open_topup_reconciliation_modal(wrapper, topup_records) {
                 options: summaryHtml
             },
             {
+                fieldtype: 'Section Break'
+            },
+            {
+                label: __('Statement Reconciliation Date'),
+                fieldname: 'date',
+                fieldtype: 'Date',
+                default: frappe.datetime.get_today(),
+                reqd: 1
+            },
+            {
                 label: __('Station'),
                 fieldname: 'station',
                 fieldtype: 'Link',
                 options: 'Fuel Station',
                 default: defaultStation,
-                reqd: 1
-            },
-            {
-                label: __('Supplier'),
-                fieldname: 'supplier',
-                fieldtype: 'Link',
-                options: 'Supplier',
-                default: defaultSupplier,
                 reqd: 1
             },
             {
@@ -4348,27 +4487,31 @@ function open_topup_reconciliation_modal(wrapper, topup_records) {
                     return { filters: { is_group: 0 } };
                 },
                 reqd: 1,
-                description: __('Supplier Account (e.g. RUBIS A/C - KIL, GALANA A/C - KIL) or Creditors - KIL')
+                description: __('Supplier Account (e.g. RUBIS A/C - KIL, GALANA A/C - KIL)')
             },
             {
-                label: __('Amount Credited / Confirmed on Statement (KES)'),
-                fieldname: 'amount',
-                fieldtype: 'Currency',
-                default: totalAmount,
-                reqd: 1
-            },
-            {
-                label: __('Statement Reconciliation Date'),
-                fieldname: 'date',
-                fieldtype: 'Date',
-                default: frappe.datetime.get_today(),
-                reqd: 1
+                fieldtype: 'Column Break'
             },
             {
                 label: __('Statement Reference / RRN / Batch #'),
                 fieldname: 'reference',
                 fieldtype: 'Data',
                 default: defaultRef,
+                reqd: 1
+            },
+            {
+                label: __('Supplier'),
+                fieldname: 'supplier',
+                fieldtype: 'Link',
+                options: 'Supplier',
+                default: defaultSupplier,
+                reqd: 1
+            },
+            {
+                label: __('Amount Credited on Statement (KES)'),
+                fieldname: 'amount',
+                fieldtype: 'Currency',
+                default: totalAmount,
                 reqd: 1
             }
         ],
@@ -4411,16 +4554,80 @@ function open_topup_reconciliation_modal(wrapper, topup_records) {
 
     d.show();
 
+    // Center-screen vertical alignment and polished modern styling
+    if (d.$wrapper) {
+        d.$wrapper.css({
+            'display': 'flex',
+            'align-items': 'center',
+            'justify-content': 'center'
+        });
+        d.$wrapper.find('.modal-dialog').addClass('modal-dialog-centered').css({
+            'max-width': '740px',
+            'width': '92%',
+            'margin': 'auto'
+        });
+        d.$wrapper.find('.modal-content').css({
+            'border-radius': '16px',
+            'box-shadow': '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+            'border': '1px solid #cbd5e1',
+            'overflow': 'visible'
+        });
+        d.$wrapper.find('.modal-header').css({
+            'border-bottom': '1px solid #e2e8f0',
+            'padding': '14px 22px',
+            'background': '#ffffff',
+            'border-top-left-radius': '16px',
+            'border-top-right-radius': '16px'
+        });
+        d.$wrapper.find('.modal-title').html('<i class="fa fa-handshake-o text-warning mr-2"></i> ' + __('Reconcile Top-Up with Supplier Statement'));
+        d.$wrapper.find('.modal-body').css({
+            'padding': '18px 22px 24px 22px',
+            'overflow': 'visible'
+        });
+        d.$wrapper.find('.modal-footer').css({
+            'border-top': '1px solid #e2e8f0',
+            'padding': '12px 22px',
+            'background': '#f8fafc',
+            'border-bottom-left-radius': '16px',
+            'border-bottom-right-radius': '16px'
+        });
+
+        let $btn = d.get_primary_btn();
+        if ($btn && $btn.length) {
+            $btn.html('<i class="fa fa-check-circle mr-1"></i> ' + __('Confirm & Post to Supplier Account')).css({
+                'background': 'linear-gradient(135deg, #f59e0b, #d97706)',
+                'border': 'none',
+                'color': '#ffffff',
+                'font-weight': '700',
+                'padding': '8px 20px',
+                'border-radius': '8px',
+                'box-shadow': '0 4px 12px rgba(245, 158, 11, 0.35)'
+            });
+        }
+    }
+
     if (d.fields_dict.station) {
         d.fields_dict.station.df.onchange = function() {
             let st = (d.get_value('station') || '').toUpperCase();
+            let newCredit = 'Creditors - KIL';
+            let newSupplier = 'RUBIS KENYA';
             if (st.includes('RUBIS')) {
-                d.set_value('credit_account', 'RUBIS A/C - KIL');
-                d.set_value('supplier', 'RUBIS KENYA');
+                newCredit = 'RUBIS A/C - KIL';
+                newSupplier = 'RUBIS KENYA';
             } else if (st.includes('GALANA')) {
-                d.set_value('credit_account', 'GALANA A/C - KIL');
-                d.set_value('supplier', 'GALANA OIL KENYA LTD');
+                newCredit = 'GALANA A/C - KIL';
+                newSupplier = 'GALANA OIL KENYA LTD';
             }
+            d.set_value('credit_account', newCredit);
+            d.set_value('supplier', newSupplier);
+            $('#summary-credit-account-label').text(newCredit);
+        };
+    }
+
+    if (d.fields_dict.credit_account) {
+        d.fields_dict.credit_account.df.onchange = function() {
+            let ca = d.get_value('credit_account') || '';
+            if (ca) $('#summary-credit-account-label').text(ca);
         };
     }
 }
@@ -4603,6 +4810,77 @@ function init_reconciliation_module(wrapper) {
         update_recon_bulk_ui($w);
     });
 
+    function open_payment_reconcile_dialog(names, onComplete) {
+        let d = new frappe.ui.Dialog({
+            title: __("Reconcile Customer Payment(s) ({0})", [names.length]),
+            fields: [
+                {
+                    fieldtype: "HTML",
+                    fieldname: "info_html",
+                    options: `<div style="font-size:12.5px; color:#475569; margin-bottom:10px; line-height:1.5;">
+                        Select the destination <b>Bank / M-Pesa / Cash</b> account where the funds were received.
+                        Payments held in <b>Payments Holding Account</b> will automatically be cleared into the selected account.
+                    </div>`
+                },
+                {
+                    label: __("Destination Account (Bank / M-Pesa / Cash)"),
+                    fieldname: "target_account",
+                    fieldtype: "Link",
+                    options: "Account",
+                    reqd: 1,
+                    get_query: function() {
+                        return {
+                            filters: {
+                                is_group: 0,
+                                account_type: ["in", ["Bank", "Cash"]]
+                            }
+                        };
+                    }
+                },
+                {
+                    label: __("Posting Date"),
+                    fieldname: "posting_date",
+                    fieldtype: "Date",
+                    reqd: 1,
+                    default: frappe.datetime.get_today()
+                }
+            ],
+            primary_action_label: __("Confirm & Reconcile"),
+            primary_action: function(values) {
+                d.get_primary_btn().prop("disabled", true);
+                frappe.call({
+                    method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.toggle_reconciliation_status",
+                    args: {
+                        doctype: "Customer Payment",
+                        names: JSON.stringify(names),
+                        is_reconciled: 1,
+                        target_account: values.target_account,
+                        posting_date: values.posting_date
+                    },
+                    callback: function(r) {
+                        d.get_primary_btn().prop("disabled", false);
+                        if (r && r.message && r.message.success) {
+                            d.hide();
+                            let postedCount = (r.message.posted_vouchers || []).length;
+                            let msg = postedCount > 0
+                                ? __("{0} payment(s) reconciled & cleared from Payments Holding ({1} JE posted)", [names.length, postedCount])
+                                : __("{0} payment(s) marked as Reconciled", [names.length]);
+                            frappe.show_alert({ message: msg, indicator: "green" }, 4);
+                            if (onComplete) onComplete();
+                            load_reconciliation_data(wrapper);
+                        } else {
+                            frappe.msgprint(__("Failed to reconcile payment(s)."));
+                        }
+                    },
+                    error: function() {
+                        d.get_primary_btn().prop("disabled", false);
+                    }
+                });
+            }
+        });
+        d.show();
+    }
+
     // 11. Row Reconcile Action Button (Single toggle)
     $w.off("click", ".recon-row-toggle").on("click", ".recon-row-toggle", function(e) {
         e.preventDefault();
@@ -4610,6 +4888,11 @@ function init_reconciliation_module(wrapper) {
         let name = $btn.attr("data-name");
         let currentStatus = parseInt($btn.attr("data-reconciled") || "0");
         let newStatus = currentStatus === 1 ? 0 : 1;
+
+        if (window.RECON_STATE.reconciliation_type === "customer_payments" && newStatus === 1) {
+            open_payment_reconcile_dialog([name]);
+            return;
+        }
 
         $btn.prop("disabled", true).css("opacity", "0.6");
 
@@ -4644,6 +4927,14 @@ function init_reconciliation_module(wrapper) {
         let names = Array.from(window.RECON_STATE.selected_items);
         if (!names || names.length === 0) return;
 
+        if (window.RECON_STATE.reconciliation_type === "customer_payments") {
+            open_payment_reconcile_dialog(names, function() {
+                window.RECON_STATE.selected_items.clear();
+                update_recon_bulk_ui($w);
+            });
+            return;
+        }
+
         frappe.confirm(
             __("Mark {0} selected transactions as Reconciled?", [names.length]),
             function() {
@@ -4653,7 +4944,7 @@ function init_reconciliation_module(wrapper) {
                 frappe.call({
                     method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.toggle_reconciliation_status",
                     args: {
-                        doctype: window.RECON_STATE.reconciliation_type === "customer_payments" ? "Customer Payment" : "Station Cards",
+                        doctype: "Station Cards",
                         names: JSON.stringify(names),
                         is_reconciled: 1
                     },
@@ -6554,15 +6845,7 @@ function format_sidebar_currency(val) {
 function get_sidebar_balance_badge(val) {
     let num = Number(val || 0);
     let formatted = format_sidebar_currency(num);
-    let style = '';
-    if (num > 0) {
-        style = 'background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0;';
-    } else if (num < 0) {
-        style = 'background: #fef2f2; color: #991b1b; border: 1px solid #fecaca;';
-    } else {
-        style = 'background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0;';
-    }
-    return `<span class="badge" style="font-family: monospace; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; flex-shrink: 0; ${style}">${formatted}</span>`;
+    return `<span class="exec-sidebar-bal">${formatted}</span>`;
 }
 
 function render_sidebar_account_modules(wrapper, selectedStation) {
@@ -6597,89 +6880,23 @@ function render_sidebar_account_modules(wrapper, selectedStation) {
                 let isCurrent = (activeTab === 'tab-cash-accounts' && acc.name === activeCashAcc);
                 if (acc.name === activeCashAcc) validCashFound = true;
 
-                let icon = 'payments';
-                let upper = (acc.name || '').toUpperCase();
-                if (acc.account_type === 'Bank' || upper.includes('EQUITY') || upper.includes('KCB')) {
-                    icon = 'account_balance';
-                }
-
                 let shortLabel = acc.label || acc.name.replace(' - KIL', '');
                 let balBadge = get_sidebar_balance_badge(acc.current_balance);
                 let fullBal = Number(acc.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
-                let stTag = '';
-                if (!selectedStation || selectedStation === '' || selectedStation.toLowerCase() === 'all stations') {
-                    let stShort = (acc.station || '').toLowerCase().includes('galana') ? 'Galana' : ((acc.station || '').toLowerCase().includes('rubis') ? 'Rubis' : acc.station);
-                    if (stShort) {
-                        stTag = `<span style="background:#ecfdf5; color:#065f46; padding:0 4px; border-radius:3px; font-size:9px; font-weight:700;">${stShort}</span>`;
-                    }
-                }
-
                 cashHtml += `
-                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="tab-cash-accounts" data-account="${acc.name}" title="${acc.name}\nLive Balance: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 10px;">
-                        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
-                            <span class="material-symbols-outlined" style="font-size:17px; color:#059669; flex-shrink:0;">${icon}</span>
-                            <div style="min-width:0; overflow:hidden;">
-                                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; color:#1e293b;">
-                                    ${shortLabel}
-                                </div>
-                                ${stTag ? `<div style="font-size:9.5px; line-height:1; margin-top:2px;">${stTag}</div>` : ''}
-                            </div>
-                        </div>
+                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="tab-cash-accounts" data-account="${acc.name}" title="${acc.name}\nLive Balance: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${shortLabel}</span>
                         ${balBadge}
                     </a>
                 `;
             });
             if (cashAccounts.length === 0) {
-                cashHtml = '<div style="font-size: 11px; color: #94a3b8; padding: 6px 16px;">No accounts found</div>';
+                cashHtml = '<div style="font-size: 11.5px; color: #64748b; padding: 6px 10px;">No accounts found</div>';
             }
             $(wrapper).find('#exec-sidebar-cash-accounts').html(cashHtml);
 
-            // 2. Render Holding Accounts in sidebar with live balances
-            let holdingHtml = '';
-            holdingAccounts.forEach(acc => {
-                let isCurrent = (activeTab === 'tab-cash-accounts' && acc.name === activeCashAcc);
-                if (acc.name === activeCashAcc) validCashFound = true;
-
-                let icon = 'credit_card';
-                let upper = (acc.name || '').toUpperCase();
-                if (upper.includes('TOP UP')) {
-                    icon = 'upgrade';
-                }
-
-                let shortLabel = acc.label || acc.name.replace(' - KIL', '');
-                let balBadge = get_sidebar_balance_badge(acc.current_balance);
-                let fullBal = Number(acc.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-
-                let stTag = '';
-                if (!selectedStation || selectedStation === '' || selectedStation.toLowerCase() === 'all stations') {
-                    let stShort = (acc.station || '').toLowerCase().includes('galana') ? 'Galana' : ((acc.station || '').toLowerCase().includes('rubis') ? 'Rubis' : acc.station);
-                    if (stShort) {
-                        stTag = `<span style="background:#e0f2fe; color:#0369a1; padding:0 4px; border-radius:3px; font-size:9px; font-weight:700;">${stShort}</span>`;
-                    }
-                }
-
-                holdingHtml += `
-                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="tab-cash-accounts" data-account="${acc.name}" title="${acc.name}\nLive Balance: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 10px;">
-                        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
-                            <span class="material-symbols-outlined" style="font-size:17px; color:#0284c7; flex-shrink:0;">${icon}</span>
-                            <div style="min-width:0; overflow:hidden;">
-                                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; color:#1e293b;">
-                                    ${shortLabel}
-                                </div>
-                                ${stTag ? `<div style="font-size:9.5px; line-height:1; margin-top:2px;">${stTag}</div>` : ''}
-                            </div>
-                        </div>
-                        ${balBadge}
-                    </a>
-                `;
-            });
-            if (holdingAccounts.length === 0) {
-                holdingHtml = '<div style="font-size: 11px; color: #94a3b8; padding: 6px 16px;">No holding accounts found</div>';
-            }
-            $(wrapper).find('#exec-sidebar-holding-accounts').html(holdingHtml);
-
-            // 3. Render M-Pesa Tills individually with live balances
+            // 2. Render M-Pesa Tills individually with live balances
             let mpesaHtml = '';
             mpesaTills.forEach(t => {
                 let isCurrent = (activeTab === 'tab-mpesa-reconciliation' && (t.name === activeTill || t.till_name === activeTill));
@@ -6687,38 +6904,19 @@ function render_sidebar_account_modules(wrapper, selectedStation) {
                 let fullBal = Number(t.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
                 let displayName = t.till_name || t.name;
 
-                let stTag = '';
-                if (!selectedStation || selectedStation === '' || selectedStation.toLowerCase() === 'all stations') {
-                    let stShort = (t.station || '').toLowerCase().includes('galana') ? 'Galana' : ((t.station || '').toLowerCase().includes('rubis') ? 'Rubis' : t.station);
-                    if (stShort) {
-                        stTag = `<span style="background:#e2e8f0; color:#475569; padding:0 4px; border-radius:3px; font-size:9px; font-weight:600;">${stShort}</span>`;
-                    }
-                }
-
                 mpesaHtml += `
-                    <a class="exec-nav-item mpesa-till-item ${isCurrent ? 'active' : ''}" data-tab="tab-mpesa-reconciliation" data-till="${t.name}" data-station="${t.station}" title="${t.name} (${t.station || 'Shared'})\nLive Balance: KES ${fullBal}\nLast Shift: ${t.last_date || 'N/A'}" style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 10px;">
-                        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
-                            <span class="material-symbols-outlined" style="font-size:17px; color:#16a34a; flex-shrink:0;">point_of_sale</span>
-                            <div style="min-width:0; overflow:hidden;">
-                                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; color:#1e293b;">
-                                    ${displayName}
-                                </div>
-                                <div style="font-size:9.5px; color:#64748b; line-height:1; display:flex; align-items:center; gap:4px; margin-top:2px;">
-                                    <span>#${t.till_number || t.name}</span>
-                                    ${stTag}
-                                </div>
-                            </div>
-                        </div>
+                    <a class="exec-nav-item mpesa-till-item ${isCurrent ? 'active' : ''}" data-tab="tab-mpesa-reconciliation" data-till="${t.name}" data-station="${t.station}" title="${t.name} (${t.station || 'Shared'})\nLive Balance: KES ${fullBal}\nLast Shift: ${t.last_date || 'N/A'}" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${displayName}</span>
                         ${balBadge}
                     </a>
                 `;
             });
             if (mpesaTills.length === 0) {
-                mpesaHtml = '<div style="font-size: 11px; color: #94a3b8; padding: 6px 16px;">No active tills found</div>';
+                mpesaHtml = '<div style="font-size: 11.5px; color: #64748b; padding: 6px 10px;">No active tills found</div>';
             }
             $(wrapper).find('#exec-sidebar-mpesa-tills').html(mpesaHtml);
 
-            // 4. Render Supplier Accounts in sidebar with live balances
+            // 3. Render Supplier Accounts in sidebar with live balances
             let suppHtml = '';
             let validSuppFound = false;
             supplierAccounts.forEach(acc => {
@@ -6730,38 +6928,80 @@ function render_sidebar_account_modules(wrapper, selectedStation) {
                 let fullBal = Number(acc.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
                 suppHtml += `
-                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="tab-supplier-accounts" data-account="${acc.name}" title="${acc.name}\nLive Balance: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:7px 10px;">
-                        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
-                            <span class="material-symbols-outlined" style="font-size:17px; color:#d97706; flex-shrink:0;">local_shipping</span>
-                            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600;">${shortLabel}</span>
-                        </div>
+                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="tab-supplier-accounts" data-account="${acc.name}" title="${acc.name}\nLive Balance: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${shortLabel}</span>
                         ${balBadge}
                     </a>
                 `;
             });
             if (supplierAccounts.length === 0) {
-                suppHtml = '<div style="font-size: 11px; color: #94a3b8; padding: 6px 16px;">No supplier accounts</div>';
+                suppHtml = '<div style="font-size: 11.5px; color: #64748b; padding: 6px 10px;">No supplier accounts</div>';
             }
             $(wrapper).find('#exec-sidebar-supplier-accounts').html(suppHtml);
 
+            // 4. Render the 4 Unified Holding Account Clearing Workspaces (no raw GL duplicates)
+            let hs = r.message.holding_summary || {};
+            let stParam = selectedStation || window.ACTIVE_STATION || '';
+            let unifiedHoldings = [
+                {
+                    label: 'Top Ups Holding',
+                    tab: 'tab-topups',
+                    balance: hs.topups_pending || 0,
+                    title: 'Supplier Top-Ups Holding & Reconciliation Workspace'
+                },
+                {
+                    label: 'Cards Holding',
+                    tab: 'tab-cards-holding',
+                    balance: hs.cards_holding || 0,
+                    title: 'Cards Holding & Reconciliation Workspace'
+                },
+                {
+                    label: 'Creditors Holding',
+                    tab: 'tab-purchases-reconciliation',
+                    balance: hs.creditors_holding || 0,
+                    title: 'Creditors Holding (Pending Purchases) & Supplier Reconciliation'
+                },
+                {
+                    label: 'Payments Holding',
+                    tab: 'tab-reconciliations',
+                    balance: hs.payments_holding || 0,
+                    title: 'Customer Payments Holding & Bank/M-Pesa Reconciliation'
+                }
+            ];
+
+            let holdHtml = '';
+            unifiedHoldings.forEach(h => {
+                let isCurrent = (activeTab === h.tab);
+                let balBadge = get_sidebar_balance_badge(h.balance);
+                let fullBal = Number(h.balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+                let stAttr = stParam ? `data-station="${frappe.utils.escape_html(stParam)}"` : '';
+                holdHtml += `
+                    <a class="exec-nav-item ${isCurrent ? 'active' : ''}" data-tab="${h.tab}" ${stAttr} title="${h.title}\nLive Pending / Holding: KES ${fullBal}" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                        <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${h.label}</span>
+                        ${balBadge}
+                    </a>
+                `;
+            });
+            $(wrapper).find('#exec-sidebar-holding-accounts').html(holdHtml);
+
             // Update section count badges
             $(wrapper).find('#exec-badge-cash-count').text(cashAccounts.length);
-            $(wrapper).find('#exec-badge-holding-count').text(holdingAccounts.length);
             $(wrapper).find('#exec-badge-mpesa-count').text(mpesaTills.length);
             $(wrapper).find('#exec-badge-supp-count').text(supplierAccounts.length);
+            $(wrapper).find('#exec-badge-holding-count').text(unifiedHoldings.length);
 
             // If user is currently on cash accounts tab and active account is no longer in list, switch to first available
             if (activeTab === 'tab-cash-accounts') {
-                let isHoldingActive = (activeCashAcc || '').toUpperCase().includes('HOLDING') || (activeCashAcc || '').toUpperCase().includes('TOP UP');
-                let targetSec = isHoldingActive ? $(wrapper).find('#sec-holding-accounts') : $(wrapper).find('#sec-cash-accounts');
+                let isHoldingActive = holdingAccounts.some(a => a.name === activeCashAcc);
+                let targetSec = $(wrapper).find(isHoldingActive ? '#sec-holding-accounts' : '#sec-cash-accounts');
                 targetSec.find('.exec-nav-section-header').removeClass('collapsed');
                 targetSec.find('.exec-nav-section-body').removeClass('collapsed').show();
 
-                if (!validCashFound && (cashAccounts.length > 0 || holdingAccounts.length > 0)) {
-                    let firstAcc = (cashAccounts.length > 0 ? cashAccounts[0] : holdingAccounts[0]);
+                if (!validCashFound && cashAccounts.length > 0) {
+                    let firstAcc = cashAccounts[0];
                     window.EXEC_CA_STATE = window.EXEC_CA_STATE || {};
                     window.EXEC_CA_STATE.active_account = firstAcc.name;
-                    $(wrapper).find(`#exec-sidebar-cash-accounts .exec-nav-item[data-account="${firstAcc.name}"], #exec-sidebar-holding-accounts .exec-nav-item[data-account="${firstAcc.name}"]`).addClass('active');
+                    $(wrapper).find(`#exec-sidebar-cash-accounts .exec-nav-item[data-account="${firstAcc.name}"]`).addClass('active');
                     load_exec_cash_accounts(wrapper);
                 }
             } else if (activeTab === 'tab-supplier-accounts') {
@@ -6872,6 +7112,14 @@ function init_exec_cash_accounts(wrapper) {
     $(wrapper).find('#btn-exec-ca-export').off('click').on('click', function() {
         export_exec_ca_csv(wrapper);
     });
+    $(wrapper).find('#btn-exec-open-transfer-history').off('click').on('click', function() {
+        let curAcc = window.EXEC_CA_STATE ? window.EXEC_CA_STATE.active_account : '';
+        $(wrapper).find('.exec-nav-item').removeClass('active');
+        $(wrapper).find('.exec-nav-item[data-tab="tab-transfer-history"]').addClass('active');
+        $(wrapper).find('.exec-main').hide();
+        $(wrapper).find('#tab-transfer-history').show();
+        init_exec_transfer_history(wrapper, curAcc);
+    });
     $(wrapper).find('#btn-exec-transfer-supplier').off('click').on('click', function() {
         open_supplier_payment_modal(wrapper, 'bank_transfer', window.EXEC_CA_STATE ? window.EXEC_CA_STATE.active_account : null, window.ACTIVE_STATION);
     });
@@ -6880,7 +7128,7 @@ function init_exec_cash_accounts(wrapper) {
 }
 
 function load_exec_cash_accounts(wrapper) {
-    $(wrapper).find('#exec-ca-table-body').html('<tr><td colspan="7" style="text-align: center; padding: 30px; color: #94a3b8;"><span class="spinner"></span> Loading ledger...</td></tr>');
+    $(wrapper).find('#exec-ca-table-body').html('<tr><td colspan="8" style="text-align: center; padding: 30px; color: #94a3b8;"><span class="spinner"></span> Loading ledger...</td></tr>');
 
     frappe.call({
         method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_cash_accounts_overview',
@@ -6950,7 +7198,7 @@ function render_exec_ca_table(wrapper) {
     });
 
     if (filtered.length === 0) {
-        $(wrapper).find('#exec-ca-table-body').html('<tr><td colspan="7" style="text-align: center; padding: 30px; color: #94a3b8;">No transactions found matching criteria.</td></tr>');
+        $(wrapper).find('#exec-ca-table-body').html('<tr><td colspan="8" style="text-align: center; padding: 30px; color: #94a3b8;">No transactions found matching criteria.</td></tr>');
         return;
     }
 
@@ -6984,6 +7232,18 @@ function render_exec_ca_table(wrapper) {
         let subText = t.clean_subtitle || '';
         let againstTooltip = t.against ? `Against: ${frappe.utils.escape_html(t.against)}` : '';
 
+        let isJE = (t.voucher_type === 'Journal Entry' && t.voucher_no);
+        let actionsHtml = isJE ? `
+            <div style="display:inline-flex; gap:4px; align-items:center;">
+                <button type="button" class="btn-exec-je-edit" data-voucher="${frappe.utils.escape_html(t.voucher_no)}" title="Edit Transfer" style="border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:5px; padding:3px 6px; cursor:pointer; display:inline-flex; align-items:center;">
+                    <span class="material-symbols-outlined" style="font-size:15px;">edit</span>
+                </button>
+                <button type="button" class="btn-exec-je-delete" data-voucher="${frappe.utils.escape_html(t.voucher_no)}" title="Delete / Cancel Transfer" style="border:1px solid #fecaca; background:#fef2f2; color:#dc2626; border-radius:5px; padding:3px 6px; cursor:pointer; display:inline-flex; align-items:center;">
+                    <span class="material-symbols-outlined" style="font-size:15px;">delete</span>
+                </button>
+            </div>
+        ` : `<span style="color:#cbd5e1; font-size:11px;">—</span>`;
+
         rowsHtml += `
             <tr style="border-bottom: 1px solid #f1f5f9; height: 38px;">
                 <td style="padding: 6px 10px; font-size: 12px; color: #475569; white-space: nowrap; vertical-align: middle;">${t.date_formatted}</td>
@@ -6999,11 +7259,730 @@ function render_exec_ca_table(wrapper) {
                 <td style="padding: 6px 10px; text-align: right; font-family: monospace; font-size: 12.5px; color: ${t.debit > 0 ? '#16a34a' : '#94a3b8'}; font-weight: ${t.debit > 0 ? '700' : 'normal'}; vertical-align: middle; white-space: nowrap;">${debitStr}</td>
                 <td style="padding: 6px 10px; text-align: right; font-family: monospace; font-size: 12.5px; color: ${t.credit > 0 ? '#dc2626' : '#94a3b8'}; font-weight: ${t.credit > 0 ? '700' : 'normal'}; vertical-align: middle; white-space: nowrap;">${creditStr}</td>
                 <td style="padding: 6px 10px; text-align: right; font-family: monospace; font-size: 12.5px; font-weight: 800; color: #0f172a; vertical-align: middle; white-space: nowrap;">${runningStr}</td>
+                <td style="padding: 6px 8px; text-align: center; vertical-align: middle; white-space: nowrap;">${actionsHtml}</td>
             </tr>
         `;
     });
 
     $(wrapper).find('#exec-ca-table-body').html(rowsHtml);
+
+    // Bind ledger row Edit / Delete buttons
+    $(wrapper).find('#exec-ca-table-body .btn-exec-je-edit').off('click').on('click', function() {
+        let vno = $(this).data('voucher');
+        open_edit_transfer_by_voucher(wrapper, vno, function() {
+            load_exec_cash_accounts(wrapper);
+            render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+        });
+    });
+    $(wrapper).find('#exec-ca-table-body .btn-exec-je-delete').off('click').on('click', function() {
+        let vno = $(this).data('voucher');
+        confirm_delete_transfer(wrapper, vno, function() {
+            load_exec_cash_accounts(wrapper);
+            render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+        });
+    });
+
+    // Bind "Transfer History" quick-jump button on ledger header
+    $(wrapper).find('#btn-exec-open-transfer-history').off('click').on('click', function() {
+        let curAcc = window.EXEC_CA_STATE ? window.EXEC_CA_STATE.active_account : '';
+        $(wrapper).find('.exec-nav-item').removeClass('active');
+        $(wrapper).find('.exec-nav-item[data-tab="tab-transfer-history"]').addClass('active');
+        $(wrapper).find('.exec-main').hide();
+        $(wrapper).find('#tab-transfer-history').show();
+        init_exec_transfer_history(wrapper, curAcc);
+    });
+}
+
+// =========================================================================
+// ACCOUNT TRANSFERS & POSTING HISTORY MODULE (WITH EDIT & DELETE)
+// =========================================================================
+function init_exec_transfer_history(wrapper, preselectAccount) {
+    if (!window.EXEC_TH_STATE) {
+        let today = frappe.datetime.get_today();
+        window.EXEC_TH_STATE = {
+            from_date: frappe.datetime.add_days(today, -90),
+            to_date: today,
+            account: '',
+            search: '',
+            status_filter: 'all'
+        };
+    }
+    if (preselectAccount !== undefined) {
+        window.EXEC_TH_STATE.account = preselectAccount || '';
+    }
+
+    $(wrapper).find('#exec-th-from').val(window.EXEC_TH_STATE.from_date);
+    $(wrapper).find('#exec-th-to').val(window.EXEC_TH_STATE.to_date);
+    $(wrapper).find('#exec-th-search').val(window.EXEC_TH_STATE.search || '');
+    $(wrapper).find('#exec-th-status-filter').val(window.EXEC_TH_STATE.status_filter || 'all');
+
+    // Populate account filter dropdown from cache
+    let $accSel = $(wrapper).find('#exec-th-account-filter');
+    let cache = window.EXEC_ACCOUNTS_CACHE || {};
+    let allAccs = [].concat(cache.cash_bank || [], cache.holding || [], cache.suppliers || []);
+    let opts = '<option value="">All Accounts</option>';
+    allAccs.forEach(a => {
+        let sel = (a.name === window.EXEC_TH_STATE.account) ? 'selected' : '';
+        opts += `<option value="${frappe.utils.escape_html(a.name)}" ${sel}>${frappe.utils.escape_html(a.label || a.name.replace(' - KIL', ''))}</option>`;
+    });
+    $accSel.html(opts);
+    if (window.EXEC_TH_STATE.account) {
+        $accSel.val(window.EXEC_TH_STATE.account);
+    }
+
+    $(wrapper).find('#btn-exec-th-apply, #btn-exec-th-refresh').off('click').on('click', function() {
+        window.EXEC_TH_STATE.from_date = $(wrapper).find('#exec-th-from').val();
+        window.EXEC_TH_STATE.to_date = $(wrapper).find('#exec-th-to').val();
+        window.EXEC_TH_STATE.account = $(wrapper).find('#exec-th-account-filter').val();
+        window.EXEC_TH_STATE.status_filter = $(wrapper).find('#exec-th-status-filter').val();
+        window.EXEC_TH_STATE.search = $(wrapper).find('#exec-th-search').val();
+        load_exec_transfer_history(wrapper);
+    });
+
+    $(wrapper).find('#exec-th-account-filter').off('change').on('change', function() {
+        window.EXEC_TH_STATE.account = $(this).val();
+        load_exec_transfer_history(wrapper);
+    });
+
+    $(wrapper).find('#exec-th-status-filter').off('change').on('change', function() {
+        window.EXEC_TH_STATE.status_filter = $(this).val();
+        load_exec_transfer_history(wrapper);
+    });
+
+    let thSearchTimer = null;
+    $(wrapper).find('#exec-th-search').off('input').on('input', function() {
+        clearTimeout(thSearchTimer);
+        window.EXEC_TH_STATE.search = $(this).val();
+        thSearchTimer = setTimeout(() => load_exec_transfer_history(wrapper), 300);
+    });
+
+    $(wrapper).find('#btn-exec-th-new').off('click').on('click', function() {
+        if (typeof open_supplier_payment_modal === 'function') {
+            open_supplier_payment_modal(wrapper);
+        } else {
+            $(wrapper).find('#btn-exec-transfer-supplier').trigger('click');
+        }
+    });
+
+    load_exec_transfer_history(wrapper);
+}
+
+function load_exec_transfer_history(wrapper) {
+    let st = window.EXEC_TH_STATE || {};
+    $(wrapper).find('#exec-th-table-body').html('<tr><td colspan="9" style="text-align: center; padding: 30px; color: #94a3b8;"><span class="spinner"></span> Loading transfer history...</td></tr>');
+
+    frappe.call({
+        method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_transfer_history',
+        args: {
+            from_date: st.from_date || '',
+            to_date: st.to_date || '',
+            account: st.account || '',
+            search: st.search || '',
+            status_filter: st.status_filter || 'all'
+        },
+        callback: function(r) {
+            let data = r && r.message ? r.message : { records: [], total_count: 0, total_amount: 0 };
+            window.EXEC_TH_RECORDS = data.records || [];
+
+            $(wrapper).find('#exec-th-kpi-count').text(data.total_count || 0);
+            $(wrapper).find('#exec-th-kpi-amount').text(`KES ${Number(data.total_amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`);
+
+            if (!data.records || data.records.length === 0) {
+                $(wrapper).find('#exec-th-table-body').html('<tr><td colspan="9" style="text-align: center; padding: 30px; color: #94a3b8;">No posted transfers found for the selected period/filters.</td></tr>');
+                return;
+            }
+
+            const catColors = {
+                emerald: 'background:#ecfdf5; color:#047857; border:1px solid #a7f3d0;',
+                blue: 'background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe;',
+                amber: 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;',
+                purple: 'background:#faf5ff; color:#7e22ce; border:1px solid #e9d5ff;',
+                indigo: 'background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe;'
+            };
+            const statusStyles = {
+                emerald: 'background:#dcfce7; color:#166534; border:1px solid #86efac;',
+                blue: 'background:#dbeafe; color:#1e40af; border:1px solid #93c5fd;',
+                red: 'background:#fee2e2; color:#991b1b; border:1px solid #fca5a5;'
+            };
+
+            let html = '';
+            data.records.forEach((rec, idx) => {
+                let badgeStyle = catColors[rec.category_color] || catColors.indigo;
+                let stStyle = statusStyles[rec.status_color] || statusStyles.blue;
+                let isCancelled = (rec.docstatus === 2);
+                let amtStr = `KES ${Number(rec.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                let vLink = `<a href="/app/journal-entry/${rec.voucher_no}" target="_blank" style="color:#2563eb; font-weight:700; text-decoration:underline;">${rec.voucher_no}</a>`;
+                let actionsCell = isCancelled
+                    ? `<span style="color:#94a3b8; font-size:11px;">—</span>`
+                    : `<button type="button" class="btn-th-edit" data-idx="${idx}" title="Edit Transfer" style="border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:5px; padding:4px 8px; font-size:11.5px; font-weight:700; cursor:pointer; margin-right:4px;">Edit</button><button type="button" class="btn-th-delete" data-voucher="${frappe.utils.escape_html(rec.voucher_no)}" title="Delete Transfer" style="border:1px solid #fecaca; background:#fef2f2; color:#dc2626; border-radius:5px; padding:4px 8px; font-size:11.5px; font-weight:700; cursor:pointer;">Delete</button>`;
+
+                html += `
+                    <tr style="border-bottom: 1px solid #f1f5f9; ${isCancelled ? 'opacity:0.65; background:#fafafa;' : ''}">
+                        <td style="padding: 8px 10px; white-space: nowrap; color:#475569;">${rec.date_formatted}</td>
+                        <td style="padding: 8px 10px; font-family: monospace; white-space: nowrap;">
+                            <div>${vLink}</div>
+                            <div style="font-size: 10px; color:#94a3b8;">by ${frappe.utils.escape_html(rec.owner || '')}</div>
+                        </td>
+                        <td style="padding: 8px 10px; white-space: nowrap;">
+                            <span style="display:inline-block; padding:2px 8px; border-radius:4px; font-size:10.5px; font-weight:700; ${badgeStyle}">${frappe.utils.escape_html(rec.category)}</span>
+                        </td>
+                        <td style="padding: 8px 10px; font-weight:600; color:#b91c1c;">${frappe.utils.escape_html(rec.from_label || rec.from_account || '-')}</td>
+                        <td style="padding: 8px 10px; font-weight:600; color:#047857;">${frappe.utils.escape_html(rec.to_label || rec.to_account || '-')}</td>
+                        <td style="padding: 8px 10px; max-width: 260px;">
+                            ${rec.reference ? `<div style="font-size:11px; font-weight:700; color:#334155;">Ref: ${frappe.utils.escape_html(rec.reference)}</div>` : ''}
+                            <div style="font-size:11px; color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${frappe.utils.escape_html(rec.remarks || '')}">${frappe.utils.escape_html(rec.remarks || '')}</div>
+                        </td>
+                        <td style="padding: 8px 10px; text-align:right; font-family:monospace; font-weight:800; color:#0f172a; white-space:nowrap; ${isCancelled ? 'text-decoration:line-through; color:#94a3b8;' : ''}">${amtStr}</td>
+                        <td style="padding: 8px 8px; text-align:center; white-space:nowrap;">${actionsCell}</td>
+                        <td style="padding: 8px 10px; text-align:center; white-space:nowrap;">
+                            <span style="display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; ${stStyle}">${frappe.utils.escape_html(rec.status || 'Posted')}</span>
+                        </td>
+                    </tr>
+                `;
+            });
+            $(wrapper).find('#exec-th-table-body').html(html);
+
+            $(wrapper).find('#exec-th-table-body .btn-th-edit').off('click').on('click', function() {
+                let rec = window.EXEC_TH_RECORDS[parseInt($(this).data('idx'))];
+                if (!rec) return;
+                open_edit_transfer_dialog(wrapper, rec, function() {
+                    load_exec_transfer_history(wrapper);
+                    render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+                });
+            });
+
+            $(wrapper).find('#exec-th-table-body .btn-th-delete').off('click').on('click', function() {
+                let vno = $(this).data('voucher');
+                confirm_delete_transfer(wrapper, vno, function() {
+                    load_exec_transfer_history(wrapper);
+                    render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+                });
+            });
+        }
+    });
+}
+
+function open_edit_transfer_by_voucher(wrapper, voucherName, onDone) {
+    frappe.call({
+        method: 'frappe.client.get',
+        args: { doctype: 'Journal Entry', name: voucherName },
+        callback: function(r) {
+            if (!r || !r.message) {
+                frappe.msgprint(__('Could not load voucher {0}.', [voucherName]));
+                return;
+            }
+            let doc = r.message;
+            let accs = doc.accounts || [];
+            let crRow = accs.find(a => parseFloat(a.credit_in_account_currency || 0) > 0);
+            let drRow = accs.find(a => parseFloat(a.debit_in_account_currency || 0) > 0);
+            open_edit_transfer_dialog(wrapper, {
+                voucher_no: doc.name,
+                posting_date: doc.posting_date,
+                from_account: crRow ? crRow.account : '',
+                to_account: drRow ? drRow.account : '',
+                amount: parseFloat(doc.total_debit || (drRow ? drRow.debit_in_account_currency : 0) || 0),
+                reference: doc.cheque_no || '',
+                remarks: doc.user_remark || ''
+            }, onDone);
+        }
+    });
+}
+
+function open_edit_transfer_dialog(wrapper, rec, onDone) {
+    let d = new frappe.ui.Dialog({
+        title: __('Edit Transfer ({0})', [rec.voucher_no]),
+        fields: [
+            {
+                fieldtype: 'HTML',
+                fieldname: 'warn_html',
+                options: `<div style="font-size:12px; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; margin-bottom:10px;">
+                    Saving will cancel <b>${frappe.utils.escape_html(rec.voucher_no)}</b> and post a corrected replacement Journal Entry so all account balances update cleanly.
+                </div>`
+            },
+            {
+                label: __('From Account (Credit / Source)'),
+                fieldname: 'paid_from_account',
+                fieldtype: 'Link',
+                options: 'Account',
+                reqd: 1,
+                default: rec.from_account || '',
+                get_query: () => ({ filters: { is_group: 0, disabled: 0 } })
+            },
+            {
+                label: __('To Account (Debit / Destination)'),
+                fieldname: 'paid_to_account',
+                fieldtype: 'Link',
+                options: 'Account',
+                reqd: 1,
+                default: rec.to_account || '',
+                get_query: () => ({ filters: { is_group: 0, disabled: 0 } })
+            },
+            {
+                label: __('Amount (KES)'),
+                fieldname: 'amount',
+                fieldtype: 'Currency',
+                reqd: 1,
+                default: rec.amount || 0
+            },
+            {
+                label: __('Posting Date'),
+                fieldname: 'posting_date',
+                fieldtype: 'Date',
+                reqd: 1,
+                default: rec.posting_date || frappe.datetime.get_today()
+            },
+            {
+                label: __('Reference / Cheque No'),
+                fieldname: 'reference',
+                fieldtype: 'Data',
+                default: rec.reference || ''
+            },
+            {
+                label: __('Remarks / Notes'),
+                fieldname: 'remarks',
+                fieldtype: 'Small Text',
+                default: rec.remarks || ''
+            }
+        ],
+        primary_action_label: __('Save Changes'),
+        primary_action: function(values) {
+            d.get_primary_btn().prop('disabled', true);
+            frappe.call({
+                method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.update_account_transfer',
+                args: {
+                    voucher_name: rec.voucher_no,
+                    paid_from_account: values.paid_from_account,
+                    paid_to_account: values.paid_to_account,
+                    amount: values.amount,
+                    posting_date: values.posting_date,
+                    reference: values.reference,
+                    remarks: values.remarks
+                },
+                callback: function(r) {
+                    d.get_primary_btn().prop('disabled', false);
+                    if (r && r.message && r.message.success) {
+                        d.hide();
+                        frappe.show_alert({ message: r.message.message, indicator: 'green' }, 5);
+                        if (onDone) onDone();
+                    }
+                },
+                error: function() {
+                    d.get_primary_btn().prop('disabled', false);
+                }
+            });
+        }
+    });
+    d.show();
+}
+
+function confirm_delete_transfer(wrapper, voucherName, onDone) {
+    frappe.confirm(
+        __('Are you sure you want to <b>delete / cancel</b> transfer <b>{0}</b>? This will immediately reverse its effect on both accounts.', [voucherName]),
+        function() {
+            frappe.call({
+                method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.delete_account_transfer',
+                args: { voucher_name: voucherName },
+                freeze: true,
+                freeze_message: __('Reversing and deleting transfer...'),
+                callback: function(r) {
+                    if (r && r.message && r.message.success) {
+                        frappe.show_alert({ message: r.message.message, indicator: 'orange' }, 5);
+                        if (onDone) onDone();
+                    }
+                }
+            });
+        }
+    );
+}
+
+// =========================================================================
+// UNIFIED 2-VIEW HOLDING ACCOUNT STATEMENT & RUNNING BALANCE MODULE
+// (Applies to Top Ups Holding, Cards Holding, Creditors Holding, Payments Holding)
+// =========================================================================
+window.HOLDING_STMT_STATE = window.HOLDING_STMT_STATE || {};
+
+function mount_holding_statement_switcher(wrapper, tabId, holdingType, titleLabel) {
+    let $tab = $(wrapper).find('#' + tabId);
+    if (!$tab.length) return;
+
+    let today = frappe.datetime.get_today();
+    let firstOfMonth = today.slice(0, 8) + '01';
+    if (!window.HOLDING_STMT_STATE[holdingType]) {
+        window.HOLDING_STMT_STATE[holdingType] = {
+            mode: 'reconcile',
+            from_date: firstOfMonth,
+            to_date: today,
+            account: '',
+            search: '',
+            last_data: null
+        };
+    }
+    let st = window.HOLDING_STMT_STATE[holdingType];
+
+    if (!$tab.find('.holding-view-switcher').length) {
+        let $anchor = $tab.find('> .exec-header').first();
+        if (!$anchor.length) {
+            $anchor = $tab.find('> .exec-holding-switch-banner').first();
+        }
+        if ($anchor.length) {
+            $anchor.nextAll().addClass('holding-recon-child');
+        } else {
+            $tab.children().addClass('holding-recon-child');
+        }
+
+        let switcherHtml = `
+            <div class="holding-view-switcher" data-holding-type="${holdingType}" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin: 0 0 16px 0; padding: 8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px;">
+                <div style="display:inline-flex; background:#e2e8f0; padding:3px; border-radius:8px; gap:3px;">
+                    <button type="button" class="btn-holding-mode active" data-mode="reconcile" style="border:none; background:#fff; color:#0f172a; font-weight:700; font-size:12.5px; padding:6px 14px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:6px; box-shadow:0 1px 2px rgba(0,0,0,0.08);">
+                        <span class="material-symbols-outlined" style="font-size:16px; color:#2563eb;">fact_check</span>
+                        Reconcile &amp; Clear
+                    </button>
+                    <button type="button" class="btn-holding-mode" data-mode="statement" style="border:none; background:transparent; color:#475569; font-weight:600; font-size:12.5px; padding:6px 14px; border-radius:6px; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                        <span class="material-symbols-outlined" style="font-size:16px; color:#4f46e5;">receipt_long</span>
+                        Statement &amp; Running Balance
+                    </button>
+                </div>
+                <div style="font-size:11.5px; color:#64748b;">
+                    Switch between selecting items to clear/reconcile and viewing the full chronological statement (In, Out &amp; Running Balance).
+                </div>
+            </div>
+            <div class="holding-statement-panel" data-holding-type="${holdingType}" style="display:none;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-bottom:14px;">
+                    <div class="exec-card" style="border-left:4px solid #64748b;">
+                        <div class="exec-card-header"><span class="exec-card-title">Opening Balance (B/F)</span><span class="material-symbols-outlined" style="color:#64748b; font-size:19px;">history</span></div>
+                        <div class="exec-card-value hs-kpi-opening" style="font-size:19px; font-family:monospace;">KES 0.00</div>
+                        <div style="font-size:11px; color:#64748b; margin-top:3px;">Before start date</div>
+                    </div>
+                    <div class="exec-card" style="border-left:4px solid #10b981;">
+                        <div class="exec-card-header"><span class="exec-card-title">Total In (Entered Holding)</span><span class="material-symbols-outlined" style="color:#10b981; font-size:19px;">south_west</span></div>
+                        <div class="exec-card-value hs-kpi-in" style="font-size:19px; font-family:monospace; color:#16a34a;">KES 0.00</div>
+                        <div style="font-size:11px; color:#10b981; margin-top:3px;">Period additions to holding</div>
+                    </div>
+                    <div class="exec-card" style="border-left:4px solid #ef4444;">
+                        <div class="exec-card-header"><span class="exec-card-title">Total Out (Cleared / Transferred)</span><span class="material-symbols-outlined" style="color:#ef4444; font-size:19px;">north_east</span></div>
+                        <div class="exec-card-value hs-kpi-out" style="font-size:19px; font-family:monospace; color:#dc2626;">KES 0.00</div>
+                        <div style="font-size:11px; color:#ef4444; margin-top:3px;">Posted / cleared out of holding</div>
+                    </div>
+                    <div class="exec-card" style="border-left:4px solid #4f46e5;">
+                        <div class="exec-card-header"><span class="exec-card-title">Closing Balance (Remaining)</span><span class="material-symbols-outlined" style="color:#4f46e5; font-size:19px;">account_balance_wallet</span></div>
+                        <div class="exec-card-value hs-kpi-closing" style="font-size:19px; font-family:monospace; color:#3730a3; font-weight:800;">KES 0.00</div>
+                        <div style="font-size:11px; color:#4f46e5; margin-top:3px;">Still awaiting clearance</div>
+                    </div>
+                </div>
+
+                <div class="exec-chart-area" style="padding:18px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <div style="display:flex; gap:4px; align-items:center;">
+                                <button type="button" class="btn btn-xs hs-preset" data-preset="last_7" style="font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:600; cursor:pointer;">Last 7 Days</button>
+                                <button type="button" class="btn btn-xs hs-preset active" data-preset="this_month" style="font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid #c7d2fe; background:#eef2ff; color:#3730a3; font-weight:700; cursor:pointer;">This Month</button>
+                                <button type="button" class="btn btn-xs hs-preset" data-preset="last_month" style="font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:600; cursor:pointer;">Last Month</button>
+                                <button type="button" class="btn btn-xs hs-preset" data-preset="this_year" style="font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:600; cursor:pointer;">This Year</button>
+                                <button type="button" class="btn btn-xs hs-preset" data-preset="all_time" style="font-size:11px; padding:3px 10px; border-radius:12px; border:1px solid #e2e8f0; background:#fff; color:#64748b; font-weight:600; cursor:pointer;">All Time</button>
+                            </div>
+                            <input type="date" class="form-control input-sm hs-from" value="${st.from_date}" style="height:32px; font-size:12px; width:130px; border-radius:6px;">
+                            <span style="color:#94a3b8; font-size:12px;">to</span>
+                            <input type="date" class="form-control input-sm hs-to" value="${st.to_date}" style="height:32px; font-size:12px; width:130px; border-radius:6px;">
+                            <button type="button" class="btn btn-sm hs-apply" style="height:32px; padding:0 12px; font-weight:600; font-size:12px; border-radius:6px; background:#2563eb; color:#fff; border:none; cursor:pointer;">Apply</button>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <select class="form-control hs-account-select" style="height:32px; font-size:12px; min-width:210px;">
+                                <option value="">All ${frappe.utils.escape_html(titleLabel)} Accounts</option>
+                            </select>
+                            <div style="position:relative; width:220px;">
+                                <input type="text" class="form-control hs-search" placeholder="Search voucher, destination..." style="padding-left:30px; height:32px; font-size:12px;">
+                                <span class="material-symbols-outlined" style="position:absolute; left:7px; top:7px; font-size:17px; color:#94a3b8;">search</span>
+                            </div>
+                            <button type="button" class="btn btn-sm hs-print" style="height:32px; padding:0 11px; font-size:12px; border-radius:6px; border:1px solid #cbd5e1; background:#fff; color:#334155; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+                                <span class="material-symbols-outlined" style="font-size:16px;">print</span> Print
+                            </button>
+                        </div>
+                    </div>
+
+                    <div style="overflow-x:auto; border:1px solid #e2e8f0; border-radius:8px;">
+                        <table class="table table-bordered" style="width:100%; margin:0; background:#fff; font-size:12.5px;">
+                            <thead>
+                                <tr style="background:#f8fafc; font-size:11px; text-transform:uppercase; letter-spacing:0.03em; color:#64748b;">
+                                    <th style="width:92px; padding:8px 10px;">Date</th>
+                                    <th style="width:130px; padding:8px 10px;">Voucher</th>
+                                    <th style="width:165px; padding:8px 10px;">Holding Account</th>
+                                    <th style="width:140px; padding:8px 10px;">Movement</th>
+                                    <th style="padding:8px 10px;">Description &amp; Counterparty / Destination</th>
+                                    <th style="text-align:right; width:125px; color:#16a34a; padding:8px 10px;">In (+)</th>
+                                    <th style="text-align:right; width:125px; color:#dc2626; padding:8px 10px;">Out (-)</th>
+                                    <th style="text-align:right; width:135px; font-weight:800; padding:8px 10px;">Running Bal</th>
+                                    <th style="text-align:center; width:82px; padding:8px 6px;">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody class="hs-table-body">
+                                <tr><td colspan="9" style="text-align:center; padding:30px; color:#94a3b8;">Select Statement view to load transactions...</td></tr>
+                            </tbody>
+                            <tfoot style="background:#f8fafc; font-weight:700; border-top:2px solid #cbd5e1;">
+                                <tr>
+                                    <td colspan="5" style="text-align:right; padding:8px 10px;">PERIOD TOTALS &amp; CLOSING BALANCE:</td>
+                                    <td class="hs-foot-in" style="text-align:right; font-family:monospace; color:#16a34a; padding:8px 10px;">KES 0.00</td>
+                                    <td class="hs-foot-out" style="text-align:right; font-family:monospace; color:#dc2626; padding:8px 10px;">KES 0.00</td>
+                                    <td class="hs-foot-closing" style="text-align:right; font-family:monospace; font-weight:800; color:#0f172a; padding:8px 10px;">KES 0.00</td>
+                                    <td></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        if ($anchor.length) {
+            $anchor.after(switcherHtml);
+        } else {
+            $tab.prepend(switcherHtml);
+        }
+
+        let $sw = $tab.find('.holding-view-switcher');
+        let $panel = $tab.find('.holding-statement-panel');
+
+        $sw.find('.btn-holding-mode').on('click', function() {
+            let mode = $(this).data('mode');
+            st.mode = mode;
+            $sw.find('.btn-holding-mode').removeClass('active').css({ background: 'transparent', color: '#475569', 'font-weight': '600', 'box-shadow': 'none' });
+            $(this).addClass('active').css({ background: '#fff', color: '#0f172a', 'font-weight': '700', 'box-shadow': '0 1px 2px rgba(0,0,0,0.08)' });
+
+            if (mode === 'statement') {
+                $tab.find('.holding-recon-child').hide();
+                $panel.show();
+                load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+            } else {
+                $panel.hide();
+                $tab.find('.holding-recon-child').show();
+            }
+        });
+
+        $panel.find('.hs-preset').on('click', function() {
+            $panel.find('.hs-preset').removeClass('active').css({ background: '#fff', color: '#64748b', 'border-color': '#e2e8f0', 'font-weight': '600' });
+            $(this).addClass('active').css({ background: '#eef2ff', color: '#3730a3', 'border-color': '#c7d2fe', 'font-weight': '700' });
+            let p = $(this).data('preset');
+            let end = frappe.datetime.get_today();
+            let start = end;
+            if (p === 'last_7') start = frappe.datetime.add_days(end, -6);
+            else if (p === 'this_month') start = end.slice(0, 8) + '01';
+            else if (p === 'last_month') {
+                let d = new Date(end + 'T00:00:00');
+                let prevEnd = new Date(d.getFullYear(), d.getMonth(), 0);
+                let prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1);
+                start = frappe.datetime.obj_to_str(prevStart);
+                end = frappe.datetime.obj_to_str(prevEnd);
+            } else if (p === 'this_year') start = end.slice(0, 4) + '-01-01';
+            else if (p === 'all_time') start = '2020-01-01';
+
+            st.from_date = start;
+            st.to_date = end;
+            $panel.find('.hs-from').val(start);
+            $panel.find('.hs-to').val(end);
+            load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+        });
+
+        $panel.find('.hs-apply').on('click', function() {
+            st.from_date = $panel.find('.hs-from').val();
+            st.to_date = $panel.find('.hs-to').val();
+            st.account = $panel.find('.hs-account-select').val();
+            st.search = $panel.find('.hs-search').val();
+            load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+        });
+
+        $panel.find('.hs-account-select').on('change', function() {
+            st.account = $(this).val();
+            load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+        });
+
+        let hsTimer = null;
+        $panel.find('.hs-search').on('input', function() {
+            clearTimeout(hsTimer);
+            st.search = $(this).val();
+            hsTimer = setTimeout(() => load_holding_account_statement(wrapper, tabId, holdingType, titleLabel), 300);
+        });
+
+        $panel.find('.hs-print').on('click', function() {
+            print_holding_statement(titleLabel, st.last_data);
+        });
+    } else if (st.mode === 'statement') {
+        load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+    }
+}
+
+function load_holding_account_statement(wrapper, tabId, holdingType, titleLabel) {
+    let $tab = $(wrapper).find('#' + tabId);
+    let $panel = $tab.find('.holding-statement-panel');
+    let st = window.HOLDING_STMT_STATE[holdingType] || {};
+    let curStation = window.ACTIVE_STATION || $(wrapper).find('#exec-global-station-select').val() || '';
+
+    $panel.find('.hs-table-body').html('<tr><td colspan="9" style="text-align:center; padding:30px; color:#94a3b8;"><span class="spinner"></span> Loading statement &amp; running balance...</td></tr>');
+
+    frappe.call({
+        method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_holding_account_statement',
+        args: {
+            holding_type: holdingType,
+            station: curStation,
+            account: st.account || '',
+            from_date: st.from_date || '',
+            to_date: st.to_date || '',
+            search: st.search || ''
+        },
+        callback: function(r) {
+            let data = r && r.message ? r.message : null;
+            if (!data) {
+                $panel.find('.hs-table-body').html('<tr><td colspan="9" style="text-align:center; padding:30px; color:#ef4444;">Failed to load holding statement.</td></tr>');
+                return;
+            }
+            st.last_data = data;
+
+            // Update Account selector options
+            let $accSel = $panel.find('.hs-account-select');
+            let accs = data.accounts_list || [];
+            let opts = `<option value="">All ${frappe.utils.escape_html(titleLabel)} Accounts (${accs.length})</option>`;
+            accs.forEach(a => {
+                let sel = (a.name === (data.active_account || st.account)) ? 'selected' : '';
+                opts += `<option value="${frappe.utils.escape_html(a.name)}" ${sel}>${frappe.utils.escape_html(a.label)}</option>`;
+            });
+            $accSel.html(opts);
+
+            let fmt = v => `KES ${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+            $panel.find('.hs-kpi-opening').text(fmt(data.opening_balance));
+            $panel.find('.hs-kpi-in').text(fmt(data.total_in));
+            $panel.find('.hs-kpi-out').text(fmt(data.total_out));
+            $panel.find('.hs-kpi-closing').text(fmt(data.closing_balance));
+            $panel.find('.hs-foot-in').text(fmt(data.total_in));
+            $panel.find('.hs-foot-out').text(fmt(data.total_out));
+            $panel.find('.hs-foot-closing').text(fmt(data.closing_balance));
+
+            let html = `
+                <tr style="background:#f8fafc; font-weight:700; border-bottom:2px solid #cbd5e1;">
+                    <td style="padding:8px 10px; color:#475569; white-space:nowrap;">${frappe.datetime.str_to_user(data.from_date)}</td>
+                    <td colspan="4" style="padding:8px 10px; color:#334155;">
+                        <span class="material-symbols-outlined" style="font-size:15px; vertical-align:middle; margin-right:4px; color:#4f46e5;">history</span>
+                        OPENING BALANCE BROUGHT FORWARD (Before ${frappe.datetime.str_to_user(data.from_date)})
+                    </td>
+                    <td style="text-align:right; padding:8px 10px; color:#94a3b8;">-</td>
+                    <td style="text-align:right; padding:8px 10px; color:#94a3b8;">-</td>
+                    <td style="text-align:right; font-family:monospace; font-weight:800; color:#3730a3; padding:8px 10px; white-space:nowrap;">${fmt(data.opening_balance)}</td>
+                    <td></td>
+                </tr>
+            `;
+
+            let rows = data.records || [];
+            if (rows.length === 0) {
+                html += '<tr><td colspan="9" style="text-align:center; padding:28px; color:#94a3b8;">No holding account movements found for this period.</td></tr>';
+            } else {
+                rows.forEach(row => {
+                    let vLink = row.voucher_type && row.voucher_no
+                        ? `<a href="/app/${frappe.router.slug(row.voucher_type)}/${row.voucher_no}" target="_blank" style="color:#2563eb; font-weight:700; text-decoration:underline;">${row.voucher_no}</a>`
+                        : frappe.utils.escape_html(row.voucher_no || '-');
+
+                    let moveBadge = row.move_color === 'emerald'
+                        ? `<span style="background:#dcfce7; color:#166534; border:1px solid #86efac; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:700; white-space:nowrap;">Entered Holding</span>`
+                        : (row.move_color === 'red'
+                            ? `<span style="background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:700; white-space:nowrap;">Cleared / Out</span>`
+                            : `<span style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:700; white-space:nowrap;">Adjustment</span>`);
+
+                    let inStr = row.inflow > 0 ? fmt(row.inflow) : '-';
+                    let outStr = row.outflow > 0 ? fmt(row.outflow) : '-';
+                    let actionsCell = row.is_je
+                        ? `<div style="display:inline-flex; gap:4px;">
+                               <button type="button" class="btn-hs-edit" data-voucher="${frappe.utils.escape_html(row.voucher_no)}" title="Edit Journal Entry" style="border:1px solid #bfdbfe; background:#eff6ff; color:#1d4ed8; border-radius:5px; padding:3px 5px; cursor:pointer; display:inline-flex; align-items:center;"><span class="material-symbols-outlined" style="font-size:14px;">edit</span></button>
+                               <button type="button" class="btn-hs-delete" data-voucher="${frappe.utils.escape_html(row.voucher_no)}" title="Delete / Reverse Journal Entry" style="border:1px solid #fecaca; background:#fef2f2; color:#dc2626; border-radius:5px; padding:3px 5px; cursor:pointer; display:inline-flex; align-items:center;"><span class="material-symbols-outlined" style="font-size:14px;">delete</span></button>
+                           </div>`
+                        : `<span style="color:#cbd5e1; font-size:11px;">—</span>`;
+
+                    html += `
+                        <tr style="border-bottom:1px solid #f1f5f9;">
+                            <td style="padding:7px 10px; color:#475569; white-space:nowrap;">${row.date_formatted}</td>
+                            <td style="padding:7px 10px; font-family:monospace; white-space:nowrap;">
+                                <div>${vLink}</div>
+                                <div style="font-size:10px; color:#94a3b8;">${frappe.utils.escape_html(row.voucher_type || '')}</div>
+                            </td>
+                            <td style="padding:7px 10px; font-size:11.5px; font-weight:600; color:#334155;">${frappe.utils.escape_html(row.account_label || '')}</td>
+                            <td style="padding:7px 10px; white-space:nowrap;">${moveBadge}</td>
+                            <td style="padding:7px 10px;">
+                                <div style="font-weight:600; color:#0f172a; font-size:12px;">${frappe.utils.escape_html(row.description || '')}</div>
+                                <div style="font-size:11px; color:#64748b; margin-top:2px;">
+                                    ${row.against ? `<span>Against: <b>${frappe.utils.escape_html(row.against)}</b></span>` : ''}
+                                    ${row.reference ? `<span style="margin-left:8px;">Ref: <b>${frappe.utils.escape_html(row.reference)}</b></span>` : ''}
+                                </div>
+                            </td>
+                            <td style="padding:7px 10px; text-align:right; font-family:monospace; font-weight:${row.inflow > 0 ? '700' : 'normal'}; color:${row.inflow > 0 ? '#16a34a' : '#94a3b8'}; white-space:nowrap;">${inStr}</td>
+                            <td style="padding:7px 10px; text-align:right; font-family:monospace; font-weight:${row.outflow > 0 ? '700' : 'normal'}; color:${row.outflow > 0 ? '#dc2626' : '#94a3b8'}; white-space:nowrap;">${outStr}</td>
+                            <td style="padding:7px 10px; text-align:right; font-family:monospace; font-weight:800; color:#0f172a; white-space:nowrap;">${fmt(row.running_balance)}</td>
+                            <td style="padding:7px 6px; text-align:center; white-space:nowrap;">${actionsCell}</td>
+                        </tr>
+                    `;
+                });
+            }
+
+            $panel.find('.hs-table-body').html(html);
+
+            $panel.find('.btn-hs-edit').off('click').on('click', function() {
+                let vno = $(this).data('voucher');
+                open_edit_transfer_by_voucher(wrapper, vno, function() {
+                    load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+                    render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+                });
+            });
+            $panel.find('.btn-hs-delete').off('click').on('click', function() {
+                let vno = $(this).data('voucher');
+                confirm_delete_transfer(wrapper, vno, function() {
+                    load_holding_account_statement(wrapper, tabId, holdingType, titleLabel);
+                    render_sidebar_account_modules(wrapper, window.ACTIVE_STATION || '');
+                });
+            });
+        }
+    });
+}
+
+function print_holding_statement(titleLabel, data) {
+    if (!data) {
+        frappe.msgprint(__('No statement data loaded to print.'));
+        return;
+    }
+    let fmt = v => `KES ${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    let rowsHtml = (data.records || []).map(r => `
+        <tr>
+            <td>${r.date_formatted}</td>
+            <td>${frappe.utils.escape_html(r.voucher_no)}</td>
+            <td>${frappe.utils.escape_html(r.account_label)}</td>
+            <td>${frappe.utils.escape_html(r.movement)}</td>
+            <td>${frappe.utils.escape_html(r.description)}${r.against ? ` (Against: ${frappe.utils.escape_html(r.against)})` : ''}</td>
+            <td style="text-align:right;">${r.inflow > 0 ? fmt(r.inflow) : '-'}</td>
+            <td style="text-align:right;">${r.outflow > 0 ? fmt(r.outflow) : '-'}</td>
+            <td style="text-align:right; font-weight:700;">${fmt(r.running_balance)}</td>
+        </tr>
+    `).join('');
+
+    let win = window.open('', '_blank');
+    win.document.write(`
+        <html><head><title>${titleLabel} Statement</title>
+        <style>
+            body { font-family: Arial, sans-serif; font-size: 11px; padding: 20px; color: #0f172a; }
+            h2 { margin: 0 0 4px 0; }
+            .meta { color: #475569; margin-bottom: 14px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+            th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; }
+            th { background: #f1f5f9; font-size: 10px; text-transform: uppercase; }
+        </style></head><body>
+        <h2>${frappe.utils.escape_html(titleLabel)} — Account Statement</h2>
+        <div class="meta">Period: <b>${data.from_date}</b> to <b>${data.to_date}</b> | Opening: <b>${fmt(data.opening_balance)}</b> | In: <b>${fmt(data.total_in)}</b> | Out: <b>${fmt(data.total_out)}</b> | Closing: <b>${fmt(data.closing_balance)}</b></div>
+        <table>
+            <thead><tr><th>Date</th><th>Voucher</th><th>Account</th><th>Movement</th><th>Description &amp; Destination</th><th style="text-align:right;">In (+)</th><th style="text-align:right;">Out (-)</th><th style="text-align:right;">Running Bal</th></tr></thead>
+            <tbody>
+                <tr style="background:#f8fafc; font-weight:700;"><td colspan="7">Opening Balance Brought Forward</td><td style="text-align:right;">${fmt(data.opening_balance)}</td></tr>
+                ${rowsHtml || '<tr><td colspan="8" style="text-align:center;">No transactions in period.</td></tr>'}
+            </tbody>
+            <tfoot>
+                <tr style="background:#f1f5f9; font-weight:700;"><td colspan="5" style="text-align:right;">TOTALS &amp; CLOSING BALANCE:</td><td style="text-align:right;">${fmt(data.total_in)}</td><td style="text-align:right;">${fmt(data.total_out)}</td><td style="text-align:right;">${fmt(data.closing_balance)}</td></tr>
+            </tfoot>
+        </table>
+        </body></html>
+    `);
+    win.document.close();
+    win.print();
 }
 
 function print_exec_ca_ledger(wrapper) {
@@ -8183,22 +9162,10 @@ function init_exec_balance_sheet(wrapper) {
         export_exec_bs_csv(wrapper);
     });
 
-    // Station Segmented Tabs for Balance Sheet
-    $(wrapper).find('#exec-bs-station-tabs .exec-bs-station-btn').off('click').on('click', function(e) {
-        e.preventDefault();
-        let targetStation = $(this).data('station');
-        handle_exec_station_change(targetStation);
-    });
-
     load_exec_balance_sheet(wrapper);
 }
 
 function load_exec_balance_sheet(wrapper) {
-    let station = $(wrapper).find('#exec-bs-station-tabs .exec-bs-station-btn.active').data('station');
-    if (station === undefined) {
-        station = $(wrapper).find('#exec-global-station-select').val() || '';
-    }
-
     $(wrapper).find('#exec-bs-formal-table').html(`
         <div style="text-align:center; padding:40px; color:#64748b;">
             <div class="spinner-border text-primary" role="status" style="width:2rem; height:2rem; margin-bottom:12px;"></div>
@@ -8210,7 +9177,7 @@ function load_exec_balance_sheet(wrapper) {
         method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_balance_sheet_summary',
         args: {
             as_on_date: window.EXEC_BS_STATE.as_on_date,
-            station: station
+            station: ''
         },
         callback: function(r) {
             if (r.message && !r.message.error) {
@@ -8218,9 +9185,9 @@ function load_exec_balance_sheet(wrapper) {
                 window.EXEC_BS_STATE.raw_data = bs;
 
                 // Update Header Labels
-                let stLabel = bs.station ? (bs.station === 'RUBIS POA PLACE' ? 'Rubis Poa Place' : bs.station) : 'Consolidated';
+                let stLabel = 'Consolidated';
                 $(wrapper).find('#exec-bs-station-badge').text(stLabel);
-                $(wrapper).find('#exec-bs-subtitle').text(`Statement of Financial Position: Assets, Liabilities, and Equity as of ${bs.as_on_date_formatted} (${stLabel}).`);
+                $(wrapper).find('#exec-bs-subtitle').text(`Statement of Financial Position: Assets, Liabilities, and Equity as of ${bs.as_on_date_formatted} (Company-Wide Consolidated).`);
                 $(wrapper).find('#exec-bs-statement-date').text(`As of ${bs.as_on_date_formatted}`);
                 if (bs.company) {
                     $(wrapper).find('#exec-bs-company-name').text(bs.company);
@@ -8311,10 +9278,13 @@ function render_exec_bs_statement(wrapper, bs) {
             let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
+            let accEsc = frappe.utils.escape_html(acc.account || '');
 
             html += `
-                <tr style="border-bottom:1px solid #f8fafc;">
-                    <td style="padding:6px 12px 6px 36px; color:#475569; font-size:12px;">${accShort}</td>
+                <tr class="exec-bs-drill-row" data-account="${accEsc}" style="border-bottom:1px solid #f8fafc;" title="Click to view Rubis Poa Place vs Galana Annex breakdown">
+                    <td style="padding:6px 12px 6px 32px; color:#334155; font-size:12px;">
+                        <span class="exec-bs-chevron">▸</span>${frappe.utils.escape_html(accShort)}
+                    </td>
                     <td style="padding:6px 12px; text-align:right; font-family:monospace; font-size:12px; color:#334155;">${amtStr}</td>
                     <td style="padding:6px 12px; text-align:right; color:#94a3b8; font-size:11px;">${pct}%</td>
                 </tr>
@@ -8364,10 +9334,13 @@ function render_exec_bs_statement(wrapper, bs) {
             let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
+            let accEsc = frappe.utils.escape_html(acc.account || '');
 
             html += `
-                <tr style="border-bottom:1px solid #f8fafc;">
-                    <td style="padding:6px 12px 6px 36px; color:#475569; font-size:12px;">${accShort}</td>
+                <tr class="exec-bs-drill-row" data-account="${accEsc}" style="border-bottom:1px solid #f8fafc;" title="Click to view Rubis Poa Place vs Galana Annex breakdown">
+                    <td style="padding:6px 12px 6px 32px; color:#334155; font-size:12px;">
+                        <span class="exec-bs-chevron">▸</span>${frappe.utils.escape_html(accShort)}
+                    </td>
                     <td style="padding:6px 12px; text-align:right; font-family:monospace; font-size:12px; color:#b45309;">${amtStr}</td>
                     <td style="padding:6px 12px; text-align:right; color:#94a3b8; font-size:11px;">${pct}%</td>
                 </tr>
@@ -8407,10 +9380,13 @@ function render_exec_bs_statement(wrapper, bs) {
             let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
+            let accEsc = frappe.utils.escape_html(acc.account || '');
 
             html += `
-                <tr style="border-bottom:1px solid #f8fafc;">
-                    <td style="padding:8px 12px 8px 24px; color:#334155;">${accShort}</td>
+                <tr class="exec-bs-drill-row" data-account="${accEsc}" style="border-bottom:1px solid #f8fafc;" title="Click to view Rubis Poa Place vs Galana Annex breakdown">
+                    <td style="padding:8px 12px 8px 24px; color:#334155;">
+                        <span class="exec-bs-chevron">▸</span>${frappe.utils.escape_html(accShort)}
+                    </td>
                     <td style="padding:8px 12px; text-align:right; font-family:monospace; font-size:13px; color:#1e293b;">${amtStr}</td>
                     <td style="padding:8px 12px; text-align:right; color:#64748b; font-size:12px;">${pct}%</td>
                 </tr>
@@ -8423,8 +9399,8 @@ function render_exec_bs_statement(wrapper, bs) {
     html += `
         <tr style="border-bottom:1px solid #e2e8f0; background:#f8fafc;">
             <td style="padding:10px 12px 10px 24px; font-weight:700; color:#0f172a;">
-                Cumulative Net Profit / (Loss) for Period
-                <span style="font-size:11px; font-weight:normal; color:#64748b; display:block;">(Transferred from Profit & Loss Statement)</span>
+                Provisional Profit / (Loss)
+                <span style="font-size:11px; font-weight:normal; color:#64748b; display:block;">(Cumulative Net Profit / Loss — Matches ERPNext Balance Sheet)</span>
             </td>
             <td style="padding:10px 12px; text-align:right; font-family:monospace; font-weight:700; font-size:14px; color:${profitColor};">
                 ${Number(sum.provisional_profit).toLocaleString('en-US', {minimumFractionDigits: 2})}
@@ -8467,7 +9443,167 @@ function render_exec_bs_statement(wrapper, bs) {
 
     html += `</tbody></table>`;
 
-    $(wrapper).find('#exec-bs-formal-table').html(html);
+    const $tableContainer = $(wrapper).find('#exec-bs-formal-table');
+    $tableContainer.html(html);
+
+    if (!window.EXEC_BS_DRILL_CACHE) {
+        window.EXEC_BS_DRILL_CACHE = {};
+    }
+
+    function render_drill_detail_html(data) {
+        const fmt = (n) => Number(n || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const badgeStyle = (st) => {
+            if (st === 'Galana Annex') return 'background:#fef3c7; color:#92400e; border:1px solid #fde68a;';
+            if (st === 'Rubis Poa Place') return 'background:#dcfce7; color:#166534; border:1px solid #bbf7d0;';
+            return 'background:#f1f5f9; color:#475569; border:1px solid #cbd5e1;';
+        };
+        const borderAccent = (st) => {
+            if (st === 'Galana Annex') return '#f59e0b';
+            if (st === 'Rubis Poa Place') return '#10b981';
+            return '#64748b';
+        };
+
+        let stationCardsHtml = (data.stations || []).map(st => `
+            <div style="background:#fff; border:1px solid #e2e8f0; border-left:3px solid ${borderAccent(st.station)}; border-radius:8px; padding:8px 12px; min-width:160px; flex:1;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <span style="font-size:11px; font-weight:700; color:#475569;">${frappe.utils.escape_html(st.station)}</span>
+                    <span style="font-size:10px; font-weight:700; color:#64748b;">${st.pct}%</span>
+                </div>
+                <div style="font-family:monospace; font-size:14px; font-weight:800; color:#0f172a; margin-top:2px;">KES ${fmt(st.amount)}</div>
+            </div>
+        `).join('');
+
+        let details = data.details || [];
+        let detailRowsHtml = '';
+        if (details.length > 0) {
+            detailRowsHtml = details.map(d => `
+                <tr class="exec-bs-sub-row" data-station="${frappe.utils.escape_html(d.station)}" style="border-bottom:1px solid #f1f5f9;">
+                    <td style="padding:5px 8px; color:#334155; font-size:11.5px;">${frappe.utils.escape_html(d.name)}</td>
+                    <td style="padding:5px 8px; font-size:10.5px;">
+                        <span style="padding:2px 7px; border-radius:10px; font-weight:700; ${badgeStyle(d.station)}">${frappe.utils.escape_html(d.station)}</span>
+                    </td>
+                    <td style="padding:5px 8px; text-align:right; font-family:monospace; font-size:11.5px; font-weight:600; color:${d.amount < 0 ? '#dc2626' : '#0f172a'};">${fmt(d.amount)}</td>
+                </tr>
+            `).join('');
+        }
+
+        let subTableHtml = '';
+        if (details.length > 0) {
+            let moreNote = (data.total_detail_count && data.total_detail_count > details.length)
+                ? `<div style="font-size:10.5px; color:#64748b; margin-top:4px; text-align:right;">Showing top ${details.length} of ${data.total_detail_count} items by balance</div>`
+                : '';
+            subTableHtml = `
+                <div style="margin-top:10px; background:#fff; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#f8fafc; border-bottom:1px solid #e2e8f0; flex-wrap:wrap; gap:6px;">
+                        <span style="font-size:11px; font-weight:700; color:#334155;">Breakdown by ${frappe.utils.escape_html(data.detail_label || 'Source')}</span>
+                        <div style="display:flex; gap:4px;" class="exec-bs-sub-filters">
+                            <button type="button" class="exec-bs-sub-filter-btn active" data-filter="ALL" style="font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid #0284c7; background:#0284c7; color:#fff; font-weight:700; cursor:pointer;">All</button>
+                            <button type="button" class="exec-bs-sub-filter-btn" data-filter="Rubis Poa Place" style="font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#475569; font-weight:600; cursor:pointer;">Rubis Poa Place</button>
+                            <button type="button" class="exec-bs-sub-filter-btn" data-filter="Galana Annex" style="font-size:10px; padding:2px 8px; border-radius:10px; border:1px solid #cbd5e1; background:#fff; color:#475569; font-weight:600; cursor:pointer;">Galana Annex</button>
+                        </div>
+                    </div>
+                    <div style="max-height:240px; overflow-y:auto;">
+                        <table style="width:100%; border-collapse:collapse;">
+                            <thead>
+                                <tr style="background:#fcfcfd; border-bottom:1px solid #e2e8f0; font-size:10px; text-transform:uppercase; color:#64748b;">
+                                    <th style="padding:5px 8px; text-align:left;">${frappe.utils.escape_html(data.detail_label || 'Item')}</th>
+                                    <th style="padding:5px 8px; text-align:left; width:150px;">Station</th>
+                                    <th style="padding:5px 8px; text-align:right; width:150px;">Balance (KES)</th>
+                                </tr>
+                            </thead>
+                            <tbody>${detailRowsHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
+                ${moreNote}
+            `;
+        }
+
+        return `
+            <div style="background:#f8fafc; border-left:3px solid #0284c7; padding:12px 14px; margin:4px 12px 8px 32px; border-radius:0 8px 8px 0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
+                    <span style="font-size:11px; font-weight:800; color:#0369a1; text-transform:uppercase; letter-spacing:0.4px;">
+                        Station Breakdown — ${frappe.utils.escape_html((data.account_name || data.account || '').replace(' - KIL', ''))}
+                    </span>
+                    <span style="font-size:11px; color:#64748b; font-family:monospace;">Account Total: <strong>KES ${fmt(data.total)}</strong></span>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${stationCardsHtml}
+                </div>
+                ${subTableHtml}
+            </div>
+        `;
+    }
+
+    $tableContainer.off('click', '.exec-bs-drill-row').on('click', '.exec-bs-drill-row', function() {
+        const $row = $(this);
+        const account = $row.data('account');
+        if (!account) return;
+
+        // Toggle collapse if already open
+        if ($row.hasClass('expanded')) {
+            $row.removeClass('expanded');
+            $row.next('.exec-bs-drill-detail').remove();
+            return;
+        }
+
+        $row.addClass('expanded');
+        const $detailRow = $(`
+            <tr class="exec-bs-drill-detail">
+                <td colspan="3" style="padding:0; background:#fff;">
+                    <div style="padding:12px 16px 12px 44px; font-size:12px; color:#64748b; display:flex; align-items:center; gap:8px;">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                        Loading Rubis Poa Place & Galana Annex breakdown...
+                    </div>
+                </td>
+            </tr>
+        `);
+        $row.after($detailRow);
+
+        const cacheKey = `${bs.as_on_date || ''}::${account}`;
+        const bindSubFilters = ($container) => {
+            $container.find('.exec-bs-sub-filter-btn').off('click').on('click', function(e) {
+                e.stopPropagation();
+                const filter = $(this).data('filter');
+                const $btns = $container.find('.exec-bs-sub-filter-btn');
+                $btns.removeClass('active').css({'background': '#fff', 'color': '#475569', 'border-color': '#cbd5e1', 'font-weight': '600'});
+                $(this).addClass('active').css({'background': '#0284c7', 'color': '#fff', 'border-color': '#0284c7', 'font-weight': '700'});
+                $container.find('.exec-bs-sub-row').each(function() {
+                    if (filter === 'ALL' || $(this).data('station') === filter) {
+                        $(this).show();
+                    } else {
+                        $(this).hide();
+                    }
+                });
+            });
+        };
+
+        if (window.EXEC_BS_DRILL_CACHE[cacheKey]) {
+            $detailRow.find('td').html(render_drill_detail_html(window.EXEC_BS_DRILL_CACHE[cacheKey]));
+            bindSubFilters($detailRow);
+            return;
+        }
+
+        frappe.call({
+            method: 'fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_balance_sheet_account_breakdown',
+            args: {
+                account: account,
+                as_on_date: bs.as_on_date,
+                company: bs.company
+            },
+            callback: function(r) {
+                if (!$row.hasClass('expanded')) return;
+                if (r.message && !r.message.error) {
+                    window.EXEC_BS_DRILL_CACHE[cacheKey] = r.message;
+                    $detailRow.find('td').html(render_drill_detail_html(r.message));
+                    bindSubFilters($detailRow);
+                } else {
+                    let errMsg = (r.message && r.message.error) ? r.message.error : 'Could not load station breakdown.';
+                    $detailRow.find('td').html(`<div style="padding:10px 44px; color:#dc2626; font-size:12px;">${frappe.utils.escape_html(errMsg)}</div>`);
+                }
+            }
+        });
+    });
 }
 
 function render_exec_bs_breakdown(wrapper, bs) {
@@ -8989,6 +10125,23 @@ function init_cards_holding(wrapper) {
             update_cards_selection_ui(wrapper);
         });
 
+        // Post Supplier Credit Memo (Lump-Sum Holding -> Supplier Transfer)
+        $(wrapper).find('#btn-cards-post-credit-memo').off('click').on('click', function(e) {
+            e.preventDefault();
+            open_card_credit_memo_dialog(wrapper);
+        });
+
+        // Bulk Verify Selected (Cards Portal Check - No GL Entry)
+        $(wrapper).find('#btn-cards-verify-selected').off('click').on('click', function(e) {
+            e.preventDefault();
+            if (state.selected_items.size === 0) {
+                frappe.msgprint(__('Please select at least one card transaction to verify.'));
+                return;
+            }
+            let records = Array.from(state.selected_items.values());
+            open_verify_cards_portal_dialog(wrapper, records);
+        });
+
         // Bulk Post Dialog Buttons
         $(wrapper).find('#btn-cards-post-bulk, #btn-cards-post-selected').off('click').on('click', function(e) {
             e.preventDefault();
@@ -8998,6 +10151,14 @@ function init_cards_holding(wrapper) {
             }
             let records = Array.from(state.selected_items.values());
             open_cards_posting_dialog(wrapper, records);
+        });
+
+        // Single Row Verify (Cards Portal Check - Instant, No GL Entry)
+        $(wrapper).find('#exec-cards-holding-table').off('click', '.btn-verify-single-card').on('click', '.btn-verify-single-card', function(e) {
+            e.preventDefault();
+            let $btn = $(this);
+            let name = $btn.data('name');
+            verify_cards_portal_action(wrapper, [name], '', '', $btn);
         });
 
         // Single Row Post Button Delegation
@@ -9059,39 +10220,55 @@ function load_cards_holding_data(wrapper) {
                 state.total_pages = data.total_pages || 1;
                 state.total_records = (data.summary && data.summary.total_count) || 0;
                 state.supplier_accounts = data.supplier_accounts || [];
+                state.holding_accounts = data.holding_accounts || [];
                 state.card_types = data.card_types || [];
                 state.card_breakdown = data.card_breakdown || [];
                 state.opening_balance = parseFloat(data.opening_balance) || 0.0;
 
-                // 1. Populate Card Brand Filter Dropdown dynamically with current station's cards
+                // Enforce single-brand separation: never show all cards joined together
+                let availableIds = (state.card_types || []).map(ct => ct.id);
+                if (availableIds.length > 0 && (!state.card_type || state.card_type === 'ALL' || !availableIds.includes(state.card_type))) {
+                    let stUp = (station || '').toUpperCase();
+                    let preferred = null;
+                    if (stUp.includes('RUBIS')) {
+                        preferred = availableIds.find(id => id.toUpperCase().includes('RUBIS'));
+                    } else if (stUp.includes('GALANA')) {
+                        preferred = availableIds.find(id => id.toUpperCase().includes('GALANA'));
+                    }
+                    state.card_type = preferred || availableIds[0];
+                    state.page = 1;
+                    state.selected_items.clear();
+                    state.active_selected_card_type = null;
+                    load_cards_holding_data(wrapper);
+                    return;
+                }
+
+                // Update top settlement button label for active card brand
+                let activeBrandUpper = (state.card_type || '').toUpperCase();
+                let isBankCard = activeBrandUpper.includes('KCB') || activeBrandUpper.includes('EQUITY');
+                if (state.card_type && state.card_type !== 'ALL') {
+                    let btnLabel = isBankCard
+                        ? `Post Bank Settlement (${state.card_type})`
+                        : `Post Supplier Credit Memo (${state.card_type})`;
+                    $(wrapper).find('#btn-cards-post-credit-memo').html(
+                        `<span class="material-symbols-outlined" style="font-size: 18px;">${isBankCard ? 'account_balance' : 'receipt_long'}</span> ${frappe.utils.escape_html(btnLabel)}`
+                    );
+                }
+
+                // 1. Populate Card Brand Filter Dropdown dynamically with current station's cards (no "All Cards")
                 let cardSelect = $(wrapper).find('#cards-filter-card-type');
-                cardSelect.empty().append('<option value="ALL">All Card Types</option>');
+                cardSelect.empty();
                 if (state.card_types && state.card_types.length > 0) {
                     state.card_types.forEach(ct => {
                         cardSelect.append(`<option value="${frappe.utils.escape_html(ct.id)}">${frappe.utils.escape_html(ct.label)}</option>`);
                     });
+                } else {
+                    cardSelect.append('<option value="">No Card Types</option>');
                 }
-                cardSelect.val(state.card_type || 'ALL');
+                if (state.card_type) cardSelect.val(state.card_type);
 
-                // 2. Render Distinct Card Brand Tabs / Cards at Top
+                // 2. Render Distinct Card Brand Tabs / Cards at Top (strictly separated, no combined All Cards)
                 let breakdownHtml = '';
-                let isAllActive = !state.card_type || state.card_type === 'ALL';
-                let totalPendAmt = (data.summary && data.summary.pending_amount) || 0;
-                let totalPendCnt = (data.summary && data.summary.pending_count) || 0;
-
-                breakdownHtml += `
-                    <div class="cards-brand-tab ${isAllActive ? 'active' : ''}" data-card-type="ALL" style="cursor: pointer; padding: 10px 16px; border-radius: 10px; border: 2px solid ${isAllActive ? '#0284c7' : '#e2e8f0'}; background: ${isAllActive ? '#f0f9ff' : '#ffffff'}; min-width: 175px; flex: 1; transition: all 0.2s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                            <span style="font-size: 12px; font-weight: 700; color: ${isAllActive ? '#0369a1' : '#475569'}; text-transform: uppercase;">💳 All Cards</span>
-                            ${isAllActive ? '<span style="background: #0284c7; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 10px;">Active</span>' : ''}
-                        </div>
-                        <div style="font-size: 16px; font-weight: 800; font-family: monospace; color: #0f172a;">${format_currency(totalPendAmt, "KES")}</div>
-                        <div style="font-size: 11px; color: #64748b; margin-top: 3px;">
-                            <strong style="color: #0f172a;">${totalPendCnt.toLocaleString()}</strong> pending in holding
-                        </div>
-                    </div>
-                `;
-
                 if (state.card_breakdown && state.card_breakdown.length > 0) {
                     state.card_breakdown.forEach(cb => {
                         let isActive = state.card_type === cb.card_type;
@@ -9250,32 +10427,44 @@ function render_cards_holding_table(wrapper, records) {
         let isSelected = state.selected_items.has(r.name);
         let isReconciled = r.is_reconciled == 1;
 
+        let memoText = (r.memo || '').trim();
+        let isPortalVerified = isReconciled && memoText.includes('Verified on Cards Portal');
         let statusBadge = isReconciled
-            ? `<span style="background: #dcfce7; color: #166534; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;"><span class="material-symbols-outlined" style="font-size: 12px;">check</span> Posted</span>`
+            ? (isPortalVerified
+                ? `<span style="background: #dcfce7; color: #15803d; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;"><span class="material-symbols-outlined" style="font-size: 12px;">verified</span> Verified</span>`
+                : `<span style="background: #dcfce7; color: #166534; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;"><span class="material-symbols-outlined" style="font-size: 12px;">check</span> Posted</span>`)
             : `<span style="background: #fef3c7; color: #92400e; padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;"><span class="material-symbols-outlined" style="font-size: 12px;">hourglass_top</span> In Holding</span>`;
 
         let actionHtml = isReconciled
             ? `<button class="btn btn-xs btn-default btn-undo-single-card" data-name="${r.name}" style="font-size: 11px; padding: 3px 8px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; cursor: pointer; color: #475569;" title="Revert to Holding">Undo</button>`
-            : `<button class="btn btn-xs btn-primary btn-post-single-card" data-name="${r.name}" data-amount="${amt}" data-card="${frappe.utils.escape_html(r.card || '')}" data-receipt="${frappe.utils.escape_html(r.receipt_no || '')}" data-shift="${frappe.utils.escape_html(r.shift || '')}" data-date="${r.date || ''}" style="font-size: 11px; padding: 3px 10px; border-radius: 4px; background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer;">Post</button>`;
+            : `<div style="display: inline-flex; align-items: center; gap: 4px;">
+                <button class="btn btn-xs btn-verify-single-card" data-name="${r.name}" style="font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #16a34a; color: #fff; border: none; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 2px;" title="Check off card seen in Cards Portal (no GL entry)">✓</button>
+                <button class="btn btn-xs btn-primary btn-post-single-card" data-name="${r.name}" data-amount="${amt}" data-card="${frappe.utils.escape_html(r.card || '')}" data-receipt="${frappe.utils.escape_html(r.receipt_no || '')}" data-shift="${frappe.utils.escape_html(r.shift || '')}" data-date="${r.date || ''}" style="font-size: 11px; padding: 3px 10px; border-radius: 4px; background: #0284c7; color: #fff; border: none; font-weight: 600; cursor: pointer;">Post</button>
+              </div>`;
 
-        let memoText = (r.memo || '').trim();
+        let isCP = (r.is_customer_payment == 1);
+        let custLabel = (r.customer_name || '').trim();
         let postingInfo = '';
         if (isReconciled) {
             let byUser = r.reconciled_by || 'Director';
             let recDate = r.reconciled_date_formatted || '';
             postingInfo = `<div style="font-size: 11px; color: #15803d; font-weight: 500;" title="${frappe.utils.escape_html(memoText)}">${frappe.utils.escape_html(memoText || ('Posted by ' + byUser + ' ' + recDate))}</div>`;
+        } else if (isCP) {
+            postingInfo = `<div style="font-size: 11px; color: #1d4ed8; font-weight: 700;" title="${frappe.utils.escape_html(memoText)}"><span style="background:#dbeafe; color:#1e40af; padding:1px 6px; border-radius:4px; font-size:9.5px; font-weight:800; margin-right:4px;">PAYMENT</span>${frappe.utils.escape_html(custLabel || 'Customer Payment')}</div>`;
         } else {
             postingInfo = `<div style="font-size: 11px; color: #94a3b8; font-style: italic;">Awaiting director posting</div>`;
         }
 
-        html += `<tr style="border-bottom: 1px solid #f1f5f9; ${isSelected ? 'background: #f0fdf4;' : ''}">
+        let entryLink = isCP
+            ? `<a href="/app/customer-payment/${r.name}" target="_blank" style="color: #1d4ed8; text-decoration: none; font-weight: 700;">${r.name}</a><div style="margin-top:2px;"><span style="background:#dbeafe; color:#1e40af; padding:1px 5px; border-radius:3px; font-size:9.5px; font-weight:800;">CUSTOMER PAYMENT</span>${custLabel ? `<span style="font-size:10.5px; color:#334155; font-weight:600; margin-left:4px;">${frappe.utils.escape_html(custLabel)}</span>` : ''}</div>`
+            : `<a href="/app/station-cards/${r.name}" target="_blank" style="color: #0284c7; text-decoration: none;">${r.name}</a>`;
+
+        html += `<tr style="border-bottom: 1px solid #f1f5f9; ${isSelected ? 'background: #f0fdf4;' : (isCP ? 'background: #f8fbff;' : '')}">
             <td style="padding: 10px 14px; text-align: center;">
                 <input type="checkbox" class="cards-row-checkbox" value="${r.name}" data-amount="${amt}" data-card="${frappe.utils.escape_html(r.card || '')}" data-receipt="${frappe.utils.escape_html(r.receipt_no || '')}" data-shift="${frappe.utils.escape_html(r.shift || '')}" data-date="${r.date || ''}" ${isSelected ? 'checked' : ''} style="cursor: pointer; width: 15px; height: 15px;">
             </td>
             <td style="padding: 10px 14px; font-size: 12px; color: #334155; white-space: nowrap;">${r.date_formatted || r.date}</td>
-            <td style="padding: 10px 14px; font-size: 12px; font-weight: 600;">
-                <a href="/app/station-cards/${r.name}" target="_blank" style="color: #0284c7; text-decoration: none;">${r.name}</a>
-            </td>
+            <td style="padding: 10px 14px; font-size: 12px; font-weight: 600;">${entryLink}</td>
             <td style="padding: 10px 14px; font-size: 12px; font-family: monospace; font-weight: 600; color: #0f172a;">${frappe.utils.escape_html(r.receipt_no || '-')}</td>
             <td style="padding: 10px 14px; font-size: 12px; font-weight: 600; color: #1e293b;">
                 <span style="background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 4px; font-size: 11px;">${frappe.utils.escape_html(r.card || '-')}</span>
@@ -9367,39 +10556,52 @@ function open_cards_posting_dialog(wrapper, card_records) {
     let currentStation = $(wrapper).find('#exec-global-station-select').val() || $(wrapper).find('#exec-header-station-select').val() || '';
     let isGalana = currentStation.toUpperCase().includes('GALANA');
 
-    // Available supplier/bank accounts filtered
+    // Strictly filter destination accounts by card brand to prevent wrong postings (e.g. KCB -> Rubis Supplier)
+    let allAccs = (state.supplier_accounts || []).map(a => a.name);
     let accountOptions = [];
-    if (state.supplier_accounts && state.supplier_accounts.length > 0) {
-        accountOptions = state.supplier_accounts.map(a => a.name);
-    }
-
-    // Default account & holding account detection based on brand and station
     let defaultAcc = "";
     let holdingAccExpected = "";
     let supplierPartyName = "";
 
     if (cardUpper.includes("RUBIS")) {
-        defaultAcc = "Creditors - KIL";
+        accountOptions = allAccs.filter(a => {
+            let u = a.toUpperCase();
+            return (u.includes("RUBIS A/C") || u.includes("CREDITOR")) && !u.includes("KCB") && !u.includes("EQUITY") && !u.includes("GALANA") && !u.includes("HOLDING");
+        });
+        if (accountOptions.indexOf("RUBIS A/C - KIL") === -1) accountOptions.unshift("RUBIS A/C - KIL");
+        if (accountOptions.indexOf("Creditors - KIL") === -1) accountOptions.push("Creditors - KIL");
+        defaultAcc = accountOptions[0];
         supplierPartyName = "RUBIS KENYA";
         holdingAccExpected = "Rubis Cards Holding Account - KIL";
-        if (accountOptions.indexOf("Creditors - KIL") === -1) accountOptions.unshift("Creditors - KIL");
-        if (accountOptions.indexOf("RUBIS A/C - KIL") === -1) accountOptions.push("RUBIS A/C - KIL");
     } else if (cardUpper.includes("GALANA")) {
-        defaultAcc = "Creditors - KIL";
+        accountOptions = allAccs.filter(a => {
+            let u = a.toUpperCase();
+            return (u.includes("GALANA A/C") || u.includes("CREDITOR")) && !u.includes("KCB") && !u.includes("EQUITY") && !u.includes("RUBIS") && !u.includes("HOLDING");
+        });
+        if (accountOptions.indexOf("GALANA A/C - KIL") === -1) accountOptions.unshift("GALANA A/C - KIL");
+        if (accountOptions.indexOf("Creditors - KIL") === -1) accountOptions.push("Creditors - KIL");
+        defaultAcc = accountOptions[0];
         supplierPartyName = "Galana Annex";
         holdingAccExpected = "Galana Cards Holding Account - KIL";
-        if (accountOptions.indexOf("Creditors - KIL") === -1) accountOptions.unshift("Creditors - KIL");
-        if (accountOptions.indexOf("GALANA A/C - KIL") === -1) accountOptions.push("GALANA A/C - KIL");
     } else if (cardUpper.includes("KCB")) {
+        accountOptions = allAccs.filter(a => {
+            let u = a.toUpperCase();
+            return u.includes("KCB") && !u.includes("HOLDING") && !u.includes("RUBIS A/C") && !u.includes("GALANA A/C") && !u.includes("CREDITOR");
+        });
         defaultAcc = isGalana ? "KCB (GALANA) - KIL" : "KCB(RUBIS) - KIL";
+        if (accountOptions.indexOf(defaultAcc) === -1) accountOptions.unshift(defaultAcc);
         holdingAccExpected = isGalana ? "KCB Cards Holding - Galana - KIL" : "KCB Cards Holding - Rubis - KIL";
-        if (accountOptions.indexOf(defaultAcc) === -1) accountOptions.unshift(defaultAcc);
     } else if (cardUpper.includes("EQUITY")) {
+        accountOptions = allAccs.filter(a => {
+            let u = a.toUpperCase();
+            return u.includes("EQUITY") && !u.includes("HOLDING") && !u.includes("RUBIS A/C") && !u.includes("GALANA A/C") && !u.includes("CREDITOR");
+        });
         defaultAcc = isGalana ? "EQUITY (GALANA) - KIL" : "EQUITY (RUBIS) - KIL";
-        holdingAccExpected = isGalana ? "Equity Cards Holding - Galana - KIL" : "Equity Cards Holding - Rubis - KIL";
         if (accountOptions.indexOf(defaultAcc) === -1) accountOptions.unshift(defaultAcc);
+        holdingAccExpected = isGalana ? "Equity Cards Holding - Galana - KIL" : "Equity Cards Holding - Rubis - KIL";
     } else {
-        defaultAcc = "Creditors - KIL";
+        accountOptions = allAccs;
+        defaultAcc = accountOptions[0] || "Creditors - KIL";
         holdingAccExpected = "Cards Holding Account - KIL";
     }
 
@@ -9566,6 +10768,253 @@ function undo_cards_posting_action(wrapper, card_names) {
             });
         }
     );
+}
+
+function open_card_credit_memo_dialog(wrapper) {
+    let state = window.CARDS_HOLDING_STATE || {};
+    let station = $(wrapper).find('#exec-global-station-select').val() || $(wrapper).find('#exec-header-station-select').val() || '';
+    let stUpper = (station || '').toUpperCase();
+    let isGalana = stUpper.includes('GALANA');
+    let activeCardBrand = state.card_type || '';
+    let activeCardType = activeCardBrand.toUpperCase();
+
+    if (!activeCardBrand || activeCardType === 'ALL') {
+        frappe.msgprint(__('Please select a specific card brand tab first before posting a settlement.'));
+        return;
+    }
+
+    let allHolding = (state.holding_accounts || []).map(a => a.name);
+    let allSupp = (state.supplier_accounts || []).map(a => a.name);
+
+    let holdingOpts = [];
+    let suppOpts = [];
+    let isBankCard = activeCardType.includes('KCB') || activeCardType.includes('EQUITY');
+
+    if (activeCardType.includes('KCB')) {
+        holdingOpts = allHolding.filter(a => a.toUpperCase().includes('KCB'));
+        suppOpts = allSupp.filter(a => {
+            let u = a.toUpperCase();
+            return u.includes('KCB') && !u.includes('HOLDING') && !u.includes('RUBIS A/C') && !u.includes('GALANA A/C') && !u.includes('CREDITOR');
+        });
+        let defBank = isGalana ? "KCB (GALANA) - KIL" : "KCB(RUBIS) - KIL";
+        if (suppOpts.indexOf(defBank) === -1) suppOpts.unshift(defBank);
+    } else if (activeCardType.includes('EQUITY')) {
+        holdingOpts = allHolding.filter(a => a.toUpperCase().includes('EQUITY'));
+        suppOpts = allSupp.filter(a => {
+            let u = a.toUpperCase();
+            return u.includes('EQUITY') && !u.includes('HOLDING') && !u.includes('RUBIS A/C') && !u.includes('GALANA A/C') && !u.includes('CREDITOR');
+        });
+        let defBank = isGalana ? "EQUITY (GALANA) - KIL" : "EQUITY (RUBIS) - KIL";
+        if (suppOpts.indexOf(defBank) === -1) suppOpts.unshift(defBank);
+    } else if (activeCardType.includes('RUBIS')) {
+        holdingOpts = allHolding.filter(a => a.toUpperCase().includes('RUBIS CARDS HOLDING'));
+        suppOpts = allSupp.filter(a => {
+            let u = a.toUpperCase();
+            return (u.includes('RUBIS A/C') || u.includes('CREDITOR')) && !u.includes('KCB') && !u.includes('EQUITY') && !u.includes('GALANA') && !u.includes('HOLDING');
+        });
+        if (suppOpts.indexOf("RUBIS A/C - KIL") === -1) suppOpts.unshift("RUBIS A/C - KIL");
+    } else if (activeCardType.includes('GALANA')) {
+        holdingOpts = allHolding.filter(a => a.toUpperCase().includes('GALANA CARDS HOLDING'));
+        suppOpts = allSupp.filter(a => {
+            let u = a.toUpperCase();
+            return (u.includes('GALANA A/C') || u.includes('CREDITOR')) && !u.includes('KCB') && !u.includes('EQUITY') && !u.includes('RUBIS') && !u.includes('HOLDING');
+        });
+        if (suppOpts.indexOf("GALANA A/C - KIL") === -1) suppOpts.unshift("GALANA A/C - KIL");
+    } else {
+        holdingOpts = allHolding;
+        suppOpts = allSupp;
+    }
+
+    if (holdingOpts.length === 0) holdingOpts = allHolding;
+    if (suppOpts.length === 0) suppOpts = allSupp;
+
+    let defaultHolding = holdingOpts[0] || '';
+    let defaultSupplier = suppOpts[0] || '';
+    let stationLabel = station ? (station === 'RUBIS POA PLACE' ? 'Rubis Poa Place' : station) : 'All Stations';
+    let dialogTitle = isBankCard
+        ? `Post Bank Settlement — ${activeCardBrand} (${stationLabel})`
+        : `Post Supplier Credit Memo — ${activeCardBrand} (${stationLabel})`;
+
+    let d = new frappe.ui.Dialog({
+        title: __(dialogTitle),
+        fields: [
+            {
+                fieldtype: 'HTML',
+                fieldname: 'info_banner',
+                options: `
+                    <div style="background: #f0fdf4; border: 1px solid #86efac; border-left: 4px solid #15803d; padding: 10px 14px; border-radius: 6px; margin-bottom: 12px; font-size: 12.5px; color: #166534; line-height: 1.5;">
+                        <strong>${frappe.utils.escape_html(activeCardBrand)} Settlement Only:</strong> Accounts are locked to <b>${frappe.utils.escape_html(activeCardBrand)}</b> so funds can only move from its holding account to the matching ${isBankCard ? 'bank' : 'supplier'} account. Any timing cut-off difference stays cleanly in holding.
+                    </div>
+                `
+            },
+            {
+                label: __('Transaction Date'),
+                fieldname: 'posting_date',
+                fieldtype: 'Date',
+                default: frappe.datetime.get_today(),
+                reqd: 1
+            },
+            {
+                label: __(isBankCard ? 'Bank Settlement / Batch Ref No.' : 'Supplier Credit Memo / Ref No.'),
+                fieldname: 'reference',
+                fieldtype: 'Data',
+                placeholder: isBankCard ? 'e.g. BATCH-20261120' : 'e.g. CN55906207',
+                reqd: 1
+            },
+            {
+                label: __('From Card Holding Account (Credit)'),
+                fieldname: 'holding_account',
+                fieldtype: 'Select',
+                options: holdingOpts.join('\n'),
+                default: defaultHolding,
+                reqd: 1
+            },
+            {
+                label: __(isBankCard ? 'To Bank Account (Debit)' : 'To Supplier Account (Debit)'),
+                fieldname: 'supplier_account',
+                fieldtype: 'Select',
+                options: suppOpts.join('\n'),
+                default: defaultSupplier,
+                reqd: 1
+            },
+            {
+                label: __(isBankCard ? 'Bank Settled Amount (KES)' : 'Supplier Credited Amount (KES)'),
+                fieldname: 'amount',
+                fieldtype: 'Currency',
+                reqd: 1,
+                description: __(isBankCard ? 'Enter the exact settlement amount credited to your bank statement.' : 'Enter the exact Credit Amount shown on the supplier statement for this day.')
+            },
+            {
+                label: __('Description / Notes'),
+                fieldname: 'notes',
+                fieldtype: 'Small Text',
+                default: isBankCard ? `${activeCardBrand} Bank Settlement` : 'CN STATION SALE ON POSTPAID'
+            }
+        ],
+        primary_action_label: __(isBankCard ? 'Post Bank Settlement' : 'Post Credit Memo to Supplier A/C'),
+        primary_action: function(values) {
+            frappe.call({
+                method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.post_card_credit_memo",
+                args: {
+                    holding_account: values.holding_account,
+                    supplier_account: values.supplier_account,
+                    amount: values.amount,
+                    posting_date: values.posting_date,
+                    reference: values.reference,
+                    notes: values.notes || '',
+                    station: station
+                },
+                freeze: true,
+                freeze_message: __("Posting Supplier Credit Memo..."),
+                callback: function(r) {
+                    if (r && r.message && r.message.success) {
+                        d.hide();
+                        frappe.show_alert({
+                            message: r.message.message,
+                            indicator: 'green'
+                        }, 7);
+                        load_cards_holding_data(wrapper);
+                    }
+                }
+            });
+        }
+    });
+
+    d.show();
+    d.get_primary_btn().css({
+        'background-color': '#15803d',
+        'border-color': '#15803d',
+        'font-weight': '700'
+    });
+}
+
+function open_verify_cards_portal_dialog(wrapper, card_records) {
+    if (!card_records || card_records.length === 0) return;
+    let totalAmt = card_records.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+    let cardNames = card_records.map(r => r.name);
+
+    let d = new frappe.ui.Dialog({
+        title: __(`Verify ${card_records.length} Card(s) Against Cards Portal`),
+        fields: [
+            {
+                fieldtype: 'HTML',
+                fieldname: 'summary_html',
+                options: `
+                    <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; color: #166534;">
+                        <strong>${card_records.length}</strong> card(s) selected &bull; Total: <strong style="font-family: monospace;">${format_currency(totalAmt, "KES")}</strong>
+                        <div style="font-size: 11.5px; color: #475569; margin-top: 4px;">
+                            Marks these cards as <b>Verified on Cards Portal</b> without creating a Journal Entry (use <b>Post Supplier Credit Memo</b> to move the daily lump sum from Holding to Supplier A/C).
+                        </div>
+                    </div>
+                `
+            },
+            {
+                label: __('Credit Memo / Batch Ref (Optional)'),
+                fieldname: 'reference',
+                fieldtype: 'Data',
+                placeholder: 'e.g. CN55906207'
+            },
+            {
+                label: __('Notes (Optional)'),
+                fieldname: 'notes',
+                fieldtype: 'Data',
+                placeholder: 'e.g. Matched on Rubis Cards Portal'
+            }
+        ],
+        primary_action_label: __('✓ Mark Verified'),
+        primary_action: function(values) {
+            d.hide();
+            verify_cards_portal_action(wrapper, cardNames, values.reference || '', values.notes || '');
+        }
+    });
+
+    d.show();
+    d.get_primary_btn().css({
+        'background-color': '#059669',
+        'border-color': '#059669',
+        'font-weight': '700'
+    });
+}
+
+function verify_cards_portal_action(wrapper, card_names, reference, notes, $btn) {
+    if (!card_names || card_names.length === 0) return;
+    let state = window.CARDS_HOLDING_STATE;
+
+    if ($btn && $btn.length) {
+        $btn.prop('disabled', true).text('...');
+    }
+
+    frappe.call({
+        method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.verify_station_cards_portal",
+        args: {
+            card_names: JSON.stringify(card_names),
+            reference: reference || '',
+            notes: notes || ''
+        },
+        callback: function(r) {
+            if (r && r.message && r.message.success) {
+                if (state && state.selected_items) {
+                    card_names.forEach(n => state.selected_items.delete(n));
+                    if (state.selected_items.size === 0) {
+                        state.active_selected_card_type = null;
+                    }
+                    update_cards_selection_ui(wrapper);
+                }
+                frappe.show_alert({
+                    message: r.message.message,
+                    indicator: 'green'
+                }, 4);
+                load_cards_holding_data(wrapper);
+            } else if ($btn && $btn.length) {
+                $btn.prop('disabled', false).text('✓');
+            }
+        },
+        error: function() {
+            if ($btn && $btn.length) {
+                $btn.prop('disabled', false).text('✓');
+            }
+        }
+    });
 }
 
 // ==============================================================================
@@ -12716,6 +14165,9 @@ function print_exec_shift_report() {
     printWindow.document.close();
 }
 
-
-
-
+frappe.pages['executive_dashboard'].on_page_show = function(wrapper) {
+    $('body').attr('data-route', 'executive_dashboard');
+    $('.navbar').hide();
+    $('.page-head').hide();
+    $('#page-desktop').hide();
+};

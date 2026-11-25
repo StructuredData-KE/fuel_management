@@ -2,6 +2,56 @@
 import frappe
 from frappe.model.document import Document
 
+def get_or_create_creditors_holding_account(station=None, company=None):
+    """
+    Returns (or creates) a per-station Creditors Holding payable account under Accounts Payable,
+    e.g. 'Creditors Holding - Rubis Poa Place - KIL' or 'Creditors Holding - Galana Annex - KIL'.
+    """
+    if not company:
+        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+
+    st_label = "General"
+    if station:
+        st_u = str(station).upper()
+        if "GALANA" in st_u:
+            st_label = "Galana Annex"
+        elif "RUBIS" in st_u or "POA" in st_u:
+            st_label = "Rubis Poa Place"
+        else:
+            st_label = str(station).strip()
+
+    acc_title = f"Creditors Holding - {st_label}"
+    full_name = f"{acc_title} - {abbr}"
+    if frappe.db.exists("Account", full_name):
+        return full_name
+
+    parent = (
+        frappe.db.get_value("Account", {"company": company, "account_name": "Accounts Payable", "is_group": 1}, "name")
+        or frappe.db.get_value("Account", {"company": company, "account_name": "Current Liabilities", "is_group": 1}, "name")
+        or frappe.db.get_value("Account", {"company": company, "root_type": "Liability", "is_group": 1}, "name")
+    )
+    if parent:
+        try:
+            acc = frappe.get_doc({
+                "doctype": "Account",
+                "account_name": acc_title,
+                "parent_account": parent,
+                "company": company,
+                "root_type": "Liability",
+                "report_type": "Balance Sheet",
+                "account_type": "Payable",
+                "is_group": 0
+            })
+            acc.insert(ignore_permissions=True)
+            frappe.db.commit()
+            return acc.name
+        except Exception:
+            pass
+
+    return frappe.get_cached_value("Company", company, "default_payable_account") or f"Creditors - {abbr}"
+
+
 class StationPurchase(Document):
     def validate(self):
         from frappe.utils import flt
@@ -108,9 +158,29 @@ class StationPurchase(Document):
         pi.bill_no = self.document_invoice_number
         pi.custom_kra_invoice_number = self.tax_invoice_number
         
-        company = frappe.defaults.get_user_default("Company")
+        company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
         if company:
             pi.company = company
+
+        # Resolve operating station and route payable into per-station Creditors Holding Account awaiting reconciliation
+        station = getattr(self, "station", None)
+        if not station and getattr(self, "shift", None):
+            station = frappe.db.get_value("Shift", self.shift, "station")
+        if not station and self.items:
+            wh = getattr(self.items[0], "target_location", "") or ""
+            if wh:
+                station = (
+                    frappe.db.get_value("Fuel Station", {"default_forecourt_warehouse": wh}, "name")
+                    or frappe.db.get_value("Fuel Station", {"default_store_warehouse": wh}, "name")
+                )
+                if not station:
+                    wh_upper = wh.upper()
+                    for fs_name in frappe.get_all("Fuel Station", pluck="name"):
+                        if fs_name.upper() in wh_upper:
+                            station = fs_name
+                            break
+        pi.credit_to = get_or_create_creditors_holding_account(station=station, company=company)
+        pi.remarks = f"[STATION_PURCHASE:{self.name}] Station: {station or 'General'} | Holding: {pi.credit_to}"
             
         total_vat_amount = 0.0
 

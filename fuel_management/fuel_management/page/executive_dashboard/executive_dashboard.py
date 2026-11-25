@@ -850,19 +850,19 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
 def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
     """
     Returns a comprehensive, multi-tier Balance Sheet (Statement of Financial Position)
-    as of a selected date for the company, optionally filtered by station.
+    as of a selected date for the company, matching ERPNext's standard Balance Sheet report.
+    A Balance Sheet is always company-wide (consolidated) because balance sheet accounts
+    (e.g., Creditors, Stock In Hand, Temporary Opening, Bank) are shared across stations
+    in double-entry bookkeeping.
     """
     if not as_on_date:
         as_on_date = today()
-        
+
     if not company:
         company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
 
-    if station in ("ALL", "All Stations", "All Stations (Consolidated)", "", None):
-        station = None
-
     gl_data = frappe.db.sql("""
-        SELECT 
+        SELECT
             gl.account,
             a.account_name,
             a.root_type,
@@ -873,57 +873,52 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
             SUM(gl.credit) as total_credit
         FROM `tabGL Entry` gl
         JOIN `tabAccount` a ON gl.account = a.name
-        WHERE gl.posting_date <= %s 
+        WHERE gl.posting_date <= %s
           AND gl.is_cancelled = 0
           AND (gl.company = %s OR %s IS NULL OR %s = '')
         GROUP BY gl.account
         ORDER BY a.root_type, a.parent_account, a.account_name
     """, (as_on_date, company, company, company), as_dict=True)
 
-    if station:
-        filtered_gl = []
-        for r in gl_data:
-            acc_str = (r['account'] + " " + (r.get('account_name') or '')).upper()
-            if "galana" in station.lower():
-                if "GALANA" in acc_str:
-                    filtered_gl.append(r)
-            elif "rubis" in station.lower():
-                if "GALANA" not in acc_str:
-                    filtered_gl.append(r)
-        gl_data = filtered_gl
-
     assets_items = []
     liabilities_items = []
     equity_items = []
-    
+
     total_assets = 0.0
     total_current_assets = 0.0
     total_non_current_assets = 0.0
-    
+
     total_liabilities = 0.0
     total_current_liabilities = 0.0
     total_non_current_liabilities = 0.0
-    
+
     total_equity = 0.0
-    cum_income = 0.0
-    cum_expense = 0.0
+    gl_net_imbalance = 0.0
 
     for r in gl_data:
         debit = flt(r['total_debit'])
         credit = flt(r['total_credit'])
+        gl_net_imbalance += (debit - credit)
         acc_name = r['account_name'] or r['account']
         acc_type = r['account_type'] or ''
         parent = r['parent_account'] or ''
-        
+
         if r['root_type'] == 'Asset':
             bal = debit - credit
+            is_fixed = acc_type in ('Fixed Asset', 'Accumulated Depreciation') or 'Fixed' in parent
+            is_current = not is_fixed
+            total_assets += bal
+            if is_current:
+                total_current_assets += bal
+            else:
+                total_non_current_assets += bal
+
             if abs(bal) > 0.001:
                 is_cash_bank = acc_type in ('Cash', 'Bank') or 'Bank' in parent or 'Cash' in parent
                 is_receivable = acc_type == 'Receivable' or 'Receivable' in parent or 'Debtor' in acc_name
                 is_stock = acc_type == 'Stock' or 'Stock' in parent or 'Inventory' in acc_name
-                is_fixed = acc_type in ('Fixed Asset', 'Accumulated Depreciation') or 'Fixed' in parent
                 is_staff_short = 'Shortfall' in acc_name or 'CSA' in acc_name or 'Staff' in acc_name
-                
+
                 bucket = 'Other Current Assets'
                 if is_cash_bank:
                     bucket = 'Cash & Bank Balances'
@@ -937,8 +932,7 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
                     bucket = 'Station Shift Control & Clearing'
                 elif is_fixed:
                     bucket = 'Property, Plant & Equipment (Fixed Assets)'
-                    
-                is_current = not is_fixed
+
                 assets_items.append({
                     "account": r['account'],
                     "account_name": acc_name,
@@ -948,19 +942,21 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
                     "bucket": bucket,
                     "is_current": is_current
                 })
-                total_assets += bal
-                if is_current:
-                    total_current_assets += bal
-                else:
-                    total_non_current_assets += bal
 
         elif r['root_type'] == 'Liability':
             bal = credit - debit
+            is_long = 'Long Term' in parent or 'Non-Current' in parent
+            is_current = not is_long
+            total_liabilities += bal
+            if is_current:
+                total_current_liabilities += bal
+            else:
+                total_non_current_liabilities += bal
+
             if abs(bal) > 0.001:
                 is_payable = acc_type == 'Payable' or 'Payable' in parent or 'Creditor' in acc_name
                 is_tax = acc_type == 'Tax' or 'Tax' in parent or 'VAT' in acc_name or 'Payroll' in acc_name
-                is_long = 'Long Term' in parent or 'Non-Current' in parent
-                
+
                 bucket = 'Other Liabilities'
                 if is_payable:
                     bucket = 'Trade Accounts Payable (Creditors)'
@@ -968,8 +964,7 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
                     bucket = 'Duties, Taxes & Statutory Payables'
                 elif 'Overdraft' in acc_name or 'Loan' in parent:
                     bucket = 'Loans & Borrowings'
-                    
-                is_current = not is_long
+
                 liabilities_items.append({
                     "account": r['account'],
                     "account_name": acc_name,
@@ -979,14 +974,10 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
                     "bucket": bucket,
                     "is_current": is_current
                 })
-                total_liabilities += bal
-                if is_current:
-                    total_current_liabilities += bal
-                else:
-                    total_non_current_liabilities += bal
 
         elif r['root_type'] == 'Equity':
             bal = credit - debit
+            total_equity += bal
             if abs(bal) > 0.001:
                 equity_items.append({
                     "account": r['account'],
@@ -996,29 +987,27 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
                     "amount": round(bal, 2),
                     "bucket": 'Capital & Reserves'
                 })
-                total_equity += bal
 
-        elif r['root_type'] == 'Income':
-            cum_income += (credit - debit)
-        elif r['root_type'] == 'Expense':
-            cum_expense += (debit - credit)
-
-    provisional_profit = round(cum_income - cum_expense, 2)
-    total_equity_with_profit = round(total_equity + provisional_profit, 2)
-    total_liabilities_and_equity = round(total_liabilities + total_equity_with_profit, 2)
-    
     total_assets = round(total_assets, 2)
     total_liabilities = round(total_liabilities, 2)
+    total_equity = round(total_equity, 2)
     total_current_assets = round(total_current_assets, 2)
     total_current_liabilities = round(total_current_liabilities, 2)
     total_non_current_assets = round(total_non_current_assets, 2)
     total_non_current_liabilities = round(total_non_current_liabilities, 2)
-    
+
+    # Match ERPNext's standard Balance Sheet report:
+    # Provisional Profit / Loss (Credit) = Total Asset (Debit) - Total Liability (Credit) - Total Equity (Credit)
+    provisional_profit = round(total_assets - total_liabilities - total_equity, 2)
+    total_equity_with_profit = round(total_equity + provisional_profit, 2)
+    total_liabilities_and_equity = round(total_liabilities + total_equity_with_profit, 2)
+
     working_capital = round(total_current_assets - total_current_liabilities, 2)
     current_ratio = round(total_current_assets / total_current_liabilities, 2) if total_current_liabilities else 0.0
     debt_to_equity = round(total_liabilities / total_equity_with_profit, 2) if total_equity_with_profit else 0.0
-    
-    difference = round(abs(total_assets - total_liabilities_and_equity), 2)
+
+    # Check underlying company GL double-entry integrity
+    difference = round(abs(gl_net_imbalance), 2)
     is_balanced = difference <= 0.05
 
     def group_buckets(items, bucket_order=None):
@@ -1061,7 +1050,7 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
         "as_on_date": str(as_on_date),
         "as_on_date_formatted": formatdate(as_on_date),
         "company": company,
-        "station": station or "All Stations (Consolidated)",
+        "station": "All Stations (Consolidated)",
         "summary": {
             "total_assets": total_assets,
             "current_assets": total_current_assets,
@@ -1084,7 +1073,336 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
         "equity_groups": group_buckets(equity_items)
     }
 
-    
+
+@frappe.whitelist()
+def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
+    """
+    Returns a station-level breakdown (Rubis Poa Place vs Galana Annex, plus Shared/Unallocated)
+    and underlying sub-ledger details (Warehouses for Stock, Customers for Debtors, Suppliers for Creditors,
+    or Voucher Types for general accounts) for any Balance Sheet account as of `as_on_date`.
+    """
+    if not account:
+        return {"error": "Account is required."}
+
+    if not as_on_date:
+        as_on_date = today()
+
+    if not company:
+        company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+
+    acc_meta = frappe.db.get_value(
+        "Account",
+        account,
+        ["name", "account_name", "root_type", "account_type", "parent_account"],
+        as_dict=True
+    )
+    if not acc_meta:
+        return {"error": f"Account '{account}' not found."}
+
+    acc_name = acc_meta.get("account_name") or account
+    root_type = acc_meta.get("root_type") or "Asset"
+    acc_type = acc_meta.get("account_type") or ""
+    sign = 1.0 if root_type == "Asset" else -1.0  # Asset: debit-credit; Liability/Equity: credit-debit
+
+    def classify_text(txt):
+        u = (txt or "").upper()
+        if not u:
+            return None
+        if "GALANA" in u:
+            return "Galana Annex"
+        if "RUBIS" in u or "POA" in u:
+            return "Rubis Poa Place"
+        return None
+
+    def normalize_station(st):
+        if not st:
+            return None
+        u = str(st).upper()
+        if "GALANA" in u:
+            return "Galana Annex"
+        if "RUBIS" in u or "POA" in u:
+            return "Rubis Poa Place"
+        return None
+
+    gl_entries = frappe.db.sql("""
+        SELECT
+            gl.posting_date,
+            gl.voucher_type,
+            gl.voucher_no,
+            gl.party_type,
+            gl.party,
+            gl.cost_center,
+            gl.remarks,
+            gl.debit,
+            gl.credit
+        FROM `tabGL Entry` gl
+        WHERE gl.account = %s
+          AND gl.posting_date <= %s
+          AND gl.is_cancelled = 0
+          AND (gl.company = %s OR %s IS NULL OR %s = '')
+    """, (account, as_on_date, company, company, company), as_dict=True)
+
+    total_bal = sum(sign * (flt(r["debit"]) - flt(r["credit"])) for r in gl_entries)
+
+    is_stock_account = (
+        acc_type == "Stock"
+        or "STOCK IN HAND" in acc_name.upper()
+        or "STOCK" in (acc_meta.get("parent_account") or "").upper()
+    )
+
+    # Stock accounts: use Stock Ledger Entry grouped by Warehouse for exact physical/warehouse breakdown
+    if is_stock_account:
+        sle_rows = frappe.db.sql("""
+            SELECT
+                sle.warehouse,
+                SUM(sle.stock_value_difference) as val
+            FROM `tabStock Ledger Entry` sle
+            WHERE sle.posting_date <= %s
+              AND sle.is_cancelled = 0
+              AND (sle.company = %s OR %s IS NULL OR %s = '')
+            GROUP BY sle.warehouse
+            HAVING ABS(SUM(sle.stock_value_difference)) > 0.001
+            ORDER BY SUM(sle.stock_value_difference) DESC
+        """, (as_on_date, company, company, company), as_dict=True)
+
+        station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Shared / Unallocated": 0.0}
+        details = []
+        sle_sum = 0.0
+
+        for row in sle_rows:
+            wh = row["warehouse"] or "Unspecified Warehouse"
+            val = flt(row["val"])
+            sle_sum += val
+            st = classify_text(wh) or "Shared / Unallocated"
+            station_totals[st] += val
+            details.append({
+                "name": wh.replace(" - KIL", ""),
+                "station": st,
+                "amount": round(val, 2)
+            })
+
+        # Reconcile any manual GL adjustments posted directly to Stock In Hand outside SLE
+        gl_diff = round(total_bal - sle_sum, 2)
+        if abs(gl_diff) > 0.01:
+            station_totals["Shared / Unallocated"] += gl_diff
+            details.append({
+                "name": "Direct GL / Opening Stock Adjustments",
+                "station": "Shared / Unallocated",
+                "amount": gl_diff
+            })
+
+        stations = []
+        for st_name in ("Rubis Poa Place", "Galana Annex", "Shared / Unallocated"):
+            amt = round(station_totals[st_name], 2)
+            if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
+                continue
+            pct = round((amt / total_bal) * 100, 1) if abs(total_bal) > 0.01 else 0.0
+            stations.append({"station": st_name, "amount": amt, "pct": pct})
+
+        details.sort(key=lambda x: abs(x["amount"]), reverse=True)
+        return {
+            "account": account,
+            "account_name": acc_name,
+            "root_type": root_type,
+            "account_type": acc_type,
+            "total": round(total_bal, 2),
+            "stations": stations,
+            "detail_label": "Warehouse",
+            "details": details
+        }
+
+    # For all other accounts: attribute GL entries cleanly by Account Name -> Cost Center -> Voucher -> Party
+    acc_default_station = classify_text(f"{account} {acc_name}")
+
+    # Preload lookup maps only for voucher types / parties present in this account's GL entries
+    jv_nos = list({r["voucher_no"] for r in gl_entries if r["voucher_type"] == "Journal Entry" and r["voucher_no"]})
+    se_nos = list({r["voucher_no"] for r in gl_entries if r["voucher_type"] == "Stock Entry" and r["voucher_no"]})
+    pi_nos = list({r["voucher_no"] for r in gl_entries if r["voucher_type"] == "Purchase Invoice" and r["voucher_no"]})
+    si_nos = list({r["voucher_no"] for r in gl_entries if r["voucher_type"] == "Sales Invoice" and r["voucher_no"]})
+    pe_nos = list({r["voucher_no"] for r in gl_entries if r["voucher_type"] == "Payment Entry" and r["voucher_no"]})
+    cust_parties = list({r["party"] for r in gl_entries if r["party_type"] == "Customer" and r["party"]})
+    supp_parties = list({r["party"] for r in gl_entries if r["party_type"] == "Supplier" and r["party"]})
+
+    jv_remarks = {}
+    shift_stations = {}
+    if jv_nos and not acc_default_station:
+        jv_remarks = dict(frappe.db.sql(
+            "SELECT name, user_remark FROM `tabJournal Entry` WHERE name IN %s",
+            (tuple(jv_nos),)
+        ))
+        shift_stations = dict(frappe.db.sql("SELECT name, station FROM `tabShift`"))
+
+    se_info = {}
+    if se_nos and not acc_default_station:
+        se_info = dict(frappe.db.sql(
+            "SELECT name, CONCAT(COALESCE(from_warehouse,''), ' ', COALESCE(to_warehouse,''), ' ', COALESCE(remarks,'')) FROM `tabStock Entry` WHERE name IN %s",
+            (tuple(se_nos),)
+        ))
+
+    pi_info = {}
+    if pi_nos and not acc_default_station:
+        pi_info = dict(frappe.db.sql(
+            "SELECT parent, GROUP_CONCAT(DISTINCT warehouse) FROM `tabPurchase Invoice Item` WHERE parent IN %s GROUP BY parent",
+            (tuple(pi_nos),)
+        ))
+
+    si_info = {}
+    if si_nos and not acc_default_station:
+        si_info = dict(frappe.db.sql(
+            "SELECT parent, GROUP_CONCAT(DISTINCT warehouse) FROM `tabSales Invoice Item` WHERE parent IN %s GROUP BY parent",
+            (tuple(si_nos),)
+        ))
+
+    pe_info = {}
+    if pe_nos and not acc_default_station:
+        pe_info = dict(frappe.db.sql(
+            "SELECT name, CONCAT(COALESCE(paid_from,''), ' ', COALESCE(paid_to,''), ' ', COALESCE(remarks,'')) FROM `tabPayment Entry` WHERE name IN %s",
+            (tuple(pe_nos),)
+        ))
+
+    cust_station_map = {}
+    cust_name_map = {}
+    if cust_parties:
+        for c_row in frappe.db.sql(
+            "SELECT name, customer_name, station FROM `tabCustomer` WHERE name IN %s",
+            (tuple(cust_parties),),
+            as_dict=True
+        ):
+            cust_name_map[c_row["name"]] = c_row["customer_name"] or c_row["name"]
+            cust_station_map[c_row["name"]] = normalize_station(c_row.get("station"))
+
+    supp_name_map = {}
+    if supp_parties:
+        for s_row in frappe.db.sql(
+            "SELECT name, supplier_name FROM `tabSupplier` WHERE name IN %s",
+            (tuple(supp_parties),),
+            as_dict=True
+        ):
+            supp_name_map[s_row["name"]] = s_row["supplier_name"] or s_row["name"]
+
+    def resolve_gl_station(r):
+        if acc_default_station:
+            return acc_default_station
+
+        st = classify_text(r.get("cost_center"))
+        if st:
+            return st
+
+        v_type = r.get("voucher_type") or ""
+        v_no = r.get("voucher_no") or ""
+        rem = r.get("remarks") or ""
+
+        if v_type == "Journal Entry":
+            j_rem = f"{jv_remarks.get(v_no) or ''} {rem}"
+            st = classify_text(j_rem)
+            if st:
+                return st
+            j_rem_upper = j_rem.upper()
+            for sh_name, sh_st in shift_stations.items():
+                if sh_name and sh_name.upper() in j_rem_upper:
+                    norm = normalize_station(sh_st)
+                    if norm:
+                        return norm
+        elif v_type == "Stock Entry":
+            st = classify_text(se_info.get(v_no))
+            if st:
+                return st
+        elif v_type == "Purchase Invoice":
+            st = classify_text(pi_info.get(v_no)) or classify_text(rem)
+            if st:
+                return st
+        elif v_type == "Sales Invoice":
+            st = classify_text(si_info.get(v_no)) or classify_text(rem)
+            if st:
+                return st
+        elif v_type == "Payment Entry":
+            st = classify_text(pe_info.get(v_no)) or classify_text(rem)
+            if st:
+                return st
+        else:
+            st = classify_text(rem)
+            if st:
+                return st
+
+        if r.get("party_type") == "Customer" and r.get("party"):
+            st = cust_station_map.get(r["party"])
+            if st:
+                return st
+        elif r.get("party_type") == "Supplier" and r.get("party"):
+            st = classify_text(supp_name_map.get(r["party"]) or r["party"])
+            if st:
+                return st
+
+        return "Shared / Unallocated"
+
+    station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Shared / Unallocated": 0.0}
+    has_parties = any(r.get("party") for r in gl_entries)
+    party_agg = {}   # (party_label, station) -> amount
+    vtype_agg = {}   # (voucher_type, station) -> amount
+
+    for r in gl_entries:
+        amt = sign * (flt(r["debit"]) - flt(r["credit"]))
+        st = resolve_gl_station(r)
+        station_totals[st] += amt
+
+        if has_parties and r.get("party"):
+            p = r["party"]
+            if r.get("party_type") == "Customer":
+                p_label = cust_name_map.get(p, p)
+            elif r.get("party_type") == "Supplier":
+                p_label = supp_name_map.get(p, p)
+            else:
+                p_label = p
+            key = (p_label, st)
+            party_agg[key] = party_agg.get(key, 0.0) + amt
+        else:
+            vt = r.get("voucher_type") or "General Ledger"
+            key = (vt, st)
+            vtype_agg[key] = vtype_agg.get(key, 0.0) + amt
+
+    stations = []
+    for st_name in ("Rubis Poa Place", "Galana Annex", "Shared / Unallocated"):
+        amt = round(station_totals[st_name], 2)
+        if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
+            continue
+        pct = round((amt / total_bal) * 100, 1) if abs(total_bal) > 0.01 else 0.0
+        stations.append({"station": st_name, "amount": amt, "pct": pct})
+
+    if has_parties and party_agg:
+        if acc_type == "Receivable" or "DEBTOR" in acc_name.upper():
+            detail_label = "Customer"
+        elif acc_type == "Payable" or "CREDITOR" in acc_name.upper():
+            detail_label = "Supplier"
+        else:
+            detail_label = "Party"
+        details = [
+            {"name": k[0], "station": k[1], "amount": round(v, 2)}
+            for k, v in party_agg.items()
+            if abs(v) > 0.01
+        ]
+    else:
+        detail_label = "Transaction Source"
+        details = [
+            {"name": k[0], "station": k[1], "amount": round(v, 2)}
+            for k, v in vtype_agg.items()
+            if abs(v) > 0.01
+        ]
+
+    details.sort(key=lambda x: abs(x["amount"]), reverse=True)
+
+    return {
+        "account": account,
+        "account_name": acc_name,
+        "root_type": root_type,
+        "account_type": acc_type,
+        "total": round(total_bal, 2),
+        "stations": stations,
+        "detail_label": detail_label,
+        "details": details[:40],
+        "total_detail_count": len(details)
+    }
+
+
 @frappe.whitelist()
 def get_employee_shorts(from_date=None, to_date=None, station=None):
     """Returns a summary of cash shortages per employee for the selected period."""
@@ -1831,9 +2149,12 @@ def get_reconciliation_data(reconciliation_type="customer_payments", from_date=N
     page_length = int(page_length or 50)
     offset = (page - 1) * page_length
 
-    # 1. Customer Payments Reconciliation
+    # 1. Customer Payments Reconciliation (Payments Holding — excludes Card payments, which belong exclusively to Cards Holding)
     if reconciliation_type == "customer_payments":
-        where_clauses = ["1=1"]
+        where_clauses = [
+            "cp.docstatus < 2",
+            "UPPER(COALESCE(cp.mode_of_payment, '')) NOT LIKE '%%CARD%%'"
+        ]
         params = {}
 
         if from_date:
@@ -1923,7 +2244,7 @@ def get_reconciliation_data(reconciliation_type="customer_payments", from_date=N
             r["date_formatted"] = formatdate(r["date"])
             r["reconciled_date_formatted"] = frappe.utils.format_datetime(r["reconciled_date"]) if r.get("reconciled_date") else ""
 
-        dropdown_where = "cp.customer IS NOT NULL AND cp.customer != ''"
+        dropdown_where = "cp.docstatus < 2 AND UPPER(COALESCE(cp.mode_of_payment, '')) NOT LIKE '%%CARD%%' AND cp.customer IS NOT NULL AND cp.customer != ''"
         dropdown_params = {}
         if station and station not in ("ALL", "All Stations", ""):
             dropdown_where += " AND (s.station = %(station)s OR (cp.shift IS NULL AND c.station = %(station)s))"
@@ -2066,9 +2387,13 @@ def get_reconciliation_data(reconciliation_type="customer_payments", from_date=N
 
 
 @frappe.whitelist()
-def toggle_reconciliation_status(doctype, names, is_reconciled=1):
+def toggle_reconciliation_status(doctype, names, is_reconciled=1, target_account=None, posting_date=None):
     """
     Updates reconciliation flag for selected transactions.
+    For Customer Payments booked into a Payments Holding Account:
+      - When reconciling (is_reconciled=1): posts JE (Dr. target_account / Cr. Payments Holding Account - <Station> - KIL).
+      - When reverting (is_reconciled=0): cancels the clearing JE so the balance returns to Payments Holding Account.
+      - Legacy payments not booked into a Payments Holding Account only toggle the flag (never double-debited).
     """
     if isinstance(names, str):
         try:
@@ -2085,7 +2410,117 @@ def toggle_reconciliation_status(doctype, names, is_reconciled=1):
     by_name = f"{user_fullname} ({user})" if is_reconciled else ""
     now_dt = frappe.utils.now_datetime() if is_reconciled else None
 
-    table_name = "tabCustomer Payment" if doctype in ["Customer Payment", "customer_payments"] else "tabStation Cards"
+    is_cp = doctype in ["Customer Payment", "customer_payments"]
+    table_name = "tabCustomer Payment" if is_cp else "tabStation Cards"
+
+    posted_vouchers = []
+    cancelled_vouchers = []
+
+    if is_cp:
+        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+        post_dt = posting_date or frappe.utils.today()
+
+        if is_reconciled == 1:
+            if target_account and not frappe.db.exists("Account", target_account):
+                frappe.throw(f"Target account '{target_account}' does not exist.")
+
+            for cp_name in names:
+                # Avoid duplicate clearing JE
+                existing_recon = frappe.db.sql("""
+                    SELECT name FROM `tabJournal Entry`
+                    WHERE docstatus = 1 AND user_remark LIKE %s
+                    LIMIT 1
+                """, (f"%[PAYMENT_RECON:{cp_name}]%",))
+                if existing_recon:
+                    continue
+
+                # Check if this payment was booked into a Payments Holding Account
+                holding_rows = frappe.db.sql("""
+                    SELECT jea.account, jea.debit_in_account_currency AS amount
+                    FROM `tabJournal Entry Account` jea
+                    INNER JOIN `tabJournal Entry` je ON je.name = jea.parent
+                    WHERE je.docstatus = 1
+                      AND jea.debit_in_account_currency > 0
+                      AND jea.account LIKE 'Payments Holding Account%%'
+                      AND (
+                          je.user_remark = %s
+                          OR jea.user_remark LIKE %s
+                      )
+                    ORDER BY je.creation DESC
+                    LIMIT 1
+                """, (f"Customer Payment Reference: {cp_name}", f"%[CP_HOLDING:{cp_name}]%"), as_dict=True)
+
+                if not holding_rows:
+                    # Legacy payment that already hit Bank/M-Pesa directly — only toggle flag
+                    continue
+
+                holding_account = holding_rows[0]["account"]
+                amt = flt(holding_rows[0]["amount"], 2)
+                if amt <= 0:
+                    continue
+
+                cp_doc = frappe.get_doc("Customer Payment", cp_name)
+                dest_account = target_account
+                if not dest_account:
+                    dest_account = frappe.db.get_value(
+                        "Mode of Payment Account",
+                        {"parent": cp_doc.mode_of_payment, "company": company},
+                        "default_account",
+                    )
+                    if not dest_account and "MPESA" in (cp_doc.mode_of_payment or "").upper():
+                        cp_station = frappe.db.get_value("Shift", cp_doc.shift, "station") if cp_doc.shift else None
+                        till_filters = {"is_active": 1}
+                        if cp_station:
+                            till_filters["station"] = cp_station
+                        dest_account = frappe.db.get_value("M-Pesa Till", till_filters, "default_account")
+
+                if not dest_account:
+                    frappe.throw(
+                        f"Please select a destination Bank/M-Pesa/Cash account to reconcile Customer Payment {cp_name}."
+                    )
+                if dest_account == holding_account:
+                    frappe.throw("Destination account cannot be the same as the Payments Holding Account.")
+
+                cust_display = frappe.db.get_value("Customer", cp_doc.customer, "customer_name") or cp_doc.customer
+                ref_str = f" (Ref: {cp_doc.trans_no})" if getattr(cp_doc, "trans_no", None) else ""
+
+                je = frappe.new_doc("Journal Entry")
+                je.voucher_type = "Journal Entry"
+                je.company = company
+                je.posting_date = post_dt
+                if getattr(cp_doc, "trans_no", None):
+                    je.cheque_no = cp_doc.trans_no
+                    je.cheque_date = cp_doc.date or post_dt
+                je.user_remark = (
+                    f"[PAYMENT_RECON:{cp_name}] Reconciled Customer Payment {cp_name} ({cust_display}){ref_str} "
+                    f"from {holding_account} to {dest_account}. Reconciled by: {user_fullname}"
+                )
+                je.append("accounts", {
+                    "account": dest_account,
+                    "debit_in_account_currency": amt,
+                    "user_remark": f"Reconciled Payment {cp_name}: {cust_display}{ref_str}"
+                })
+                je.append("accounts", {
+                    "account": holding_account,
+                    "credit_in_account_currency": amt,
+                    "user_remark": f"Clear Payments Holding for {cp_name}: {cust_display}{ref_str}"
+                })
+                je.flags.ignore_permissions = True
+                je.insert()
+                je.submit()
+                posted_vouchers.append(je.name)
+        else:
+            # Reverting reconciliation: cancel any clearing JEs created for these payments
+            for cp_name in names:
+                recon_jes = frappe.db.sql("""
+                    SELECT name FROM `tabJournal Entry`
+                    WHERE docstatus = 1 AND user_remark LIKE %s
+                """, (f"%[PAYMENT_RECON:{cp_name}]%",), as_dict=True)
+                for rj in recon_jes:
+                    je_doc = frappe.get_doc("Journal Entry", rj["name"])
+                    je_doc.flags.ignore_permissions = True
+                    je_doc.cancel()
+                    cancelled_vouchers.append(rj["name"])
 
     if len(names) == 1:
         frappe.db.sql(f"""
@@ -2111,7 +2546,9 @@ def toggle_reconciliation_status(doctype, names, is_reconciled=1):
         "is_reconciled": is_reconciled,
         "count": len(names),
         "reconciled_by": by_name,
-        "reconciled_date": frappe.utils.format_datetime(now_dt) if now_dt else ""
+        "reconciled_date": frappe.utils.format_datetime(now_dt) if now_dt else "",
+        "posted_vouchers": posted_vouchers,
+        "cancelled_vouchers": cancelled_vouchers
     }
 
 
@@ -2137,6 +2574,7 @@ def get_executive_accounts(station=None):
           )
           AND company = %s
           AND docstatus < 2
+          AND IFNULL(disabled, 0) = 0
         ORDER BY FIELD(account_type, 'Cash', 'Bank'), name
     """, (company,), as_dict=True)
 
@@ -2252,9 +2690,34 @@ def get_executive_accounts(station=None):
             "bank_account": t.bank_account or ""
         })
 
+    # 4. Unified Holding Summary (matches the reconciliation workspaces)
+    topup_station_sql = ""
+    topup_params = []
+    if station and station not in ("ALL", "All Stations", ""):
+        topup_station_sql = " AND s.station = %s"
+        topup_params.append(station)
+    topups_pending = frappe.db.sql(f"""
+        SELECT COALESCE(SUM(t.amount), 0)
+        FROM `tabStation Supplier Top Up` t
+        LEFT JOIN `tabShift` s ON t.shift = s.name
+        WHERE IFNULL(t.is_reconciled, 0) = 0
+          AND t.docstatus < 2
+          {topup_station_sql}
+    """, topup_params)[0][0] or 0.0
+
+    cards_holding_total = sum(flt(a["current_balance"]) for a in holding_accounts if "CARD" in a["name"].upper())
+    creditors_holding_total = sum(abs(flt(a["current_balance"])) for a in holding_accounts if "CREDITORS" in a["name"].upper())
+    payments_holding_total = sum(flt(a["current_balance"]) for a in holding_accounts if "PAYMENT" in a["name"].upper())
+
     return {
         "cash_bank_accounts": cash_bank,
         "holding_accounts": holding_accounts,
+        "holding_summary": {
+            "topups_pending": round(flt(topups_pending), 2),
+            "cards_holding": round(flt(cards_holding_total), 2),
+            "creditors_holding": round(flt(creditors_holding_total), 2),
+            "payments_holding": round(flt(payments_holding_total), 2),
+        },
         "supplier_accounts": suppliers,
         "mpesa_tills": tills_list,
         "total_mpesa_balance": round(flt(total_mpesa_balance), 2),
@@ -3047,12 +3510,68 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
 
     station_clean = station if (station and station not in ("ALL", "All Stations", "")) else None
 
+    # Unified source combining Station Cards (fuel card swipes) and Card-based Customer Payments
+    combined_cards_sql = """(
+        SELECT
+            sc.name,
+            sc.date,
+            sc.creation,
+            sc.shift,
+            sc.receipt_no,
+            sc.card,
+            sc.csa,
+            COALESCE(e.employee_name, sc.csa) AS csa_name,
+            sc.amount,
+            sc.memo,
+            COALESCE(sc.is_reconciled, 0) AS is_reconciled,
+            sc.reconciled_by,
+            sc.reconciled_date,
+            s.station,
+            0 AS is_customer_payment,
+            '' AS customer_name
+        FROM `tabStation Cards` sc
+        LEFT JOIN `tabEmployee` e ON sc.csa = e.name
+        LEFT JOIN `tabShift` s ON sc.shift = s.name
+
+        UNION ALL
+
+        SELECT
+            cp.name,
+            cp.date,
+            cp.creation,
+            cp.shift,
+            cp.trans_no AS receipt_no,
+            CASE
+                WHEN UPPER(cp.mode_of_payment) LIKE '%%RUBIS%%' THEN 'RUBIS CARD'
+                WHEN UPPER(cp.mode_of_payment) LIKE '%%GALANA%%' THEN 'GALANA CARD'
+                WHEN UPPER(cp.mode_of_payment) LIKE '%%KCB%%' THEN 'KCB VISA CARD'
+                WHEN UPPER(cp.mode_of_payment) LIKE '%%EQUITY%%' THEN 'EQUITY CARD'
+                ELSE UPPER(cp.mode_of_payment)
+            END AS card,
+            cp.csa,
+            COALESCE(e2.employee_name, cp.csa) AS csa_name,
+            cp.amount,
+            CONCAT('Customer Payment: ', COALESCE(cust.customer_name, cp.customer)) AS memo,
+            COALESCE(cp.is_reconciled, 0) AS is_reconciled,
+            cp.reconciled_by,
+            cp.reconciled_date,
+            COALESCE(NULLIF(s2.station, ''), 'RUBIS POA PLACE') AS station,
+            1 AS is_customer_payment,
+            COALESCE(cust.customer_name, cp.customer, '') AS customer_name
+        FROM `tabCustomer Payment` cp
+        LEFT JOIN `tabEmployee` e2 ON cp.csa = e2.name
+        LEFT JOIN `tabShift` s2 ON cp.shift = s2.name
+        LEFT JOIN `tabCustomer` cust ON cp.customer = cust.name
+        WHERE cp.docstatus < 2
+          AND UPPER(COALESCE(cp.mode_of_payment, '')) LIKE '%%CARD%%'
+    ) sc"""
+
     # Base WHERE clauses (common to summary, opening balance, and rows)
     base_where = ["1=1"]
     base_params = {}
 
     if station_clean:
-        base_where.append("s.station = %(station)s")
+        base_where.append("sc.station = %(station)s")
         base_params["station"] = station_clean
 
     if card_type and card_type != "ALL":
@@ -3060,9 +3579,9 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         base_params["card_type"] = card_type
 
     if status == "pending":
-        base_where.append("COALESCE(sc.is_reconciled, 0) = 0")
+        base_where.append("sc.is_reconciled = 0")
     elif status == "posted":
-        base_where.append("COALESCE(sc.is_reconciled, 0) = 1")
+        base_where.append("sc.is_reconciled = 1")
 
     if search:
         search_pattern = f"%{search.strip()}%"
@@ -3071,8 +3590,9 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
             OR sc.receipt_no LIKE %(s)s 
             OR sc.shift LIKE %(s)s 
             OR sc.card LIKE %(s)s 
-            OR e.employee_name LIKE %(s)s 
+            OR sc.csa_name LIKE %(s)s 
             OR sc.memo LIKE %(s)s
+            OR sc.customer_name LIKE %(s)s
         )""")
         base_params["s"] = search_pattern
 
@@ -3094,13 +3614,11 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         SELECT 
             COUNT(*) as total_count,
             SUM(sc.amount) as total_amount,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 1 THEN 1 ELSE 0 END) as posted_count,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 1 THEN sc.amount ELSE 0 END) as posted_amount,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 0 THEN 1 ELSE 0 END) as pending_count,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 0 THEN sc.amount ELSE 0 END) as pending_amount
-        FROM `tabStation Cards` sc
-        LEFT JOIN `tabEmployee` e ON sc.csa = e.name
-        LEFT JOIN `tabShift` s ON sc.shift = s.name
+            SUM(CASE WHEN sc.is_reconciled = 1 THEN 1 ELSE 0 END) as posted_count,
+            SUM(CASE WHEN sc.is_reconciled = 1 THEN sc.amount ELSE 0 END) as posted_amount,
+            SUM(CASE WHEN sc.is_reconciled = 0 THEN 1 ELSE 0 END) as pending_count,
+            SUM(CASE WHEN sc.is_reconciled = 0 THEN sc.amount ELSE 0 END) as pending_amount
+        FROM {combined_cards_sql}
         WHERE {where_str}
     """, main_params, as_dict=True)
 
@@ -3114,7 +3632,7 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
     st_filter_where = "1=1"
     st_filter_params = {}
     if station_clean:
-        st_filter_where = "s.station = %(station)s"
+        st_filter_where = "sc.station = %(station)s"
         st_filter_params["station"] = station_clean
 
     card_breakdown_raw = frappe.db.sql(f"""
@@ -3122,10 +3640,9 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
             sc.card as card_type,
             COUNT(*) as total_count,
             SUM(sc.amount) as total_amount,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 0 THEN 1 ELSE 0 END) as pending_count,
-            SUM(CASE WHEN COALESCE(sc.is_reconciled, 0) = 0 THEN sc.amount ELSE 0 END) as pending_amount
-        FROM `tabStation Cards` sc
-        LEFT JOIN `tabShift` s ON sc.shift = s.name
+            SUM(CASE WHEN sc.is_reconciled = 0 THEN 1 ELSE 0 END) as pending_count,
+            SUM(CASE WHEN sc.is_reconciled = 0 THEN sc.amount ELSE 0 END) as pending_amount
+        FROM {combined_cards_sql}
         WHERE {st_filter_where} AND sc.card IS NOT NULL AND sc.card != ''
         GROUP BY sc.card
         ORDER BY sc.card ASC
@@ -3173,10 +3690,10 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
             icon = "local_gas_station"
         elif "KCB" in c_upper:
             if is_gal:
-                holding_accounts = [f"KCB Cards Holding - Galana - {company_abbr}", f"KCB Cards Holding Account - {company_abbr}"]
+                holding_accounts = [f"KCB Cards Holding - Galana - {company_abbr}"]
                 default_destination = f"KCB (GALANA) - {company_abbr}"
             else:
-                holding_accounts = [f"KCB Cards Holding - Rubis - {company_abbr}", f"KCB Cards Holding Account - {company_abbr}"]
+                holding_accounts = [f"KCB Cards Holding - Rubis - {company_abbr}"]
                 default_destination = f"KCB(RUBIS) - {company_abbr}"
             brand_color = "#16a34a"
             brand_bg = "#f0fdf4"
@@ -3184,10 +3701,10 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
             icon = "contactless"
         elif "EQUITY" in c_upper:
             if is_gal:
-                holding_accounts = [f"Equity Cards Holding - Galana - {company_abbr}", f"Equity Cards Holding Account - {company_abbr}"]
+                holding_accounts = [f"Equity Cards Holding - Galana - {company_abbr}"]
                 default_destination = f"EQUITY (GALANA) - {company_abbr}"
             else:
-                holding_accounts = [f"Equity Cards Holding - Rubis - {company_abbr}", f"Equity Cards Holding Account - {company_abbr}"]
+                holding_accounts = [f"Equity Cards Holding - Rubis - {company_abbr}"]
                 default_destination = f"EQUITY (RUBIS) - {company_abbr}"
             brand_color = "#b45309"
             brand_bg = "#fffbeb"
@@ -3241,9 +3758,9 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
     if is_gal_st:
         kcb_accs = [f"KCB Cards Holding - Galana - {company_abbr}"]
     elif is_rub_st:
-        kcb_accs = [f"KCB Cards Holding - Rubis - {company_abbr}", f"KCB Cards Holding Account - {company_abbr}"]
+        kcb_accs = [f"KCB Cards Holding - Rubis - {company_abbr}"]
     else:
-        kcb_accs = [f"KCB Cards Holding Account - {company_abbr}", f"KCB Cards Holding - Rubis - {company_abbr}", f"KCB Cards Holding - Galana - {company_abbr}"]
+        kcb_accs = [f"KCB Cards Holding - Rubis - {company_abbr}", f"KCB Cards Holding - Galana - {company_abbr}"]
     kcb_existing = [a for a in kcb_accs if frappe.db.exists("Account", a)]
     if kcb_existing:
         k_bal = frappe.db.sql("SELECT SUM(debit - credit) FROM `tabGL Entry` WHERE account IN %s AND is_cancelled = 0", (tuple(kcb_existing),))[0][0] or 0.0
@@ -3251,7 +3768,7 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
 
     # Equity
     if not is_gal_st:
-        eq_accs = [f"Equity Cards Holding - Rubis - {company_abbr}", f"Equity Cards Holding Account - {company_abbr}"]
+        eq_accs = [f"Equity Cards Holding - Rubis - {company_abbr}"]
         eq_existing = [a for a in eq_accs if frappe.db.exists("Account", a)]
         if eq_existing:
             eq_bal = frappe.db.sql("SELECT SUM(debit - credit) FROM `tabGL Entry` WHERE account IN %s AND is_cancelled = 0", (tuple(eq_existing),))[0][0] or 0.0
@@ -3268,9 +3785,7 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         op_params["from_date"] = from_date
         op_res = frappe.db.sql(f"""
             SELECT COALESCE(SUM(sc.amount), 0) as op_bal
-            FROM `tabStation Cards` sc
-            LEFT JOIN `tabEmployee` e ON sc.csa = e.name
-            LEFT JOIN `tabShift` s ON sc.shift = s.name
+            FROM {combined_cards_sql}
             WHERE {" AND ".join(op_where)}
         """, op_params, as_dict=True)
         opening_balance = round(float(op_res[0].op_bal or 0.0), 2)
@@ -3290,16 +3805,16 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
                 sc.receipt_no,
                 sc.card,
                 sc.csa,
-                COALESCE(e.employee_name, sc.csa) as csa_name,
+                sc.csa_name,
                 sc.amount,
                 sc.memo,
-                COALESCE(sc.is_reconciled, 0) as is_reconciled,
+                sc.is_reconciled,
                 sc.reconciled_by,
                 sc.reconciled_date,
+                sc.is_customer_payment,
+                sc.customer_name,
                 ROUND(%(opening_balance)s + SUM(sc.amount) OVER (ORDER BY sc.date ASC, sc.creation ASC, sc.name ASC), 2) as running_balance
-            FROM `tabStation Cards` sc
-            LEFT JOIN `tabEmployee` e ON sc.csa = e.name
-            LEFT JOIN `tabShift` s ON sc.shift = s.name
+            FROM {combined_cards_sql}
             WHERE {where_str}
         ) sub
         ORDER BY sub.date ASC, sub.name ASC
@@ -3326,6 +3841,20 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         ORDER BY name ASC
     """, as_dict=True)
 
+    # Available Card Holding Accounts filtered by station
+    hold_acc_where = ["is_group = 0", "name LIKE '%Cards Holding%'"]
+    if is_gal_st:
+        hold_acc_where.append("name NOT LIKE '%Rubis%'")
+    elif is_rub_st:
+        hold_acc_where.append("name NOT LIKE '%Galana%'")
+
+    holding_accounts = frappe.db.sql(f"""
+        SELECT name, account_name
+        FROM `tabAccount`
+        WHERE {" AND ".join(hold_acc_where)}
+        ORDER BY name ASC
+    """, as_dict=True)
+
     return {
         "from_date": from_date,
         "to_date": to_date,
@@ -3338,6 +3867,7 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         "summary": summary,
         "records": rows,
         "supplier_accounts": supplier_accounts,
+        "holding_accounts": holding_accounts,
         "page": page,
         "page_length": page_length,
         "total_pages": (summary["total_count"] + page_length - 1) // page_length if page_length else 1
@@ -3365,7 +3895,27 @@ def post_station_cards_to_supplier(card_names, supplier_account, posting_date=No
         frappe.throw("Please specify the Supplier Account that was credited")
 
     posting_date = posting_date or today()
-    cards = frappe.get_all("Station Cards", filters={"name": ["in", card_names]}, fields=["name", "amount", "card", "receipt_no", "memo"])
+    sc_cards = frappe.get_all("Station Cards", filters={"name": ["in", card_names]}, fields=["name", "amount", "card", "receipt_no", "memo", "shift"])
+    sc_names = {c.name for c in sc_cards}
+    remaining_names = [n for n in card_names if n not in sc_names]
+    cp_cards = []
+    if remaining_names:
+        cp_rows = frappe.get_all(
+            "Customer Payment",
+            filters={"name": ["in", remaining_names]},
+            fields=["name", "amount", "mode_of_payment", "trans_no", "customer", "shift"],
+        )
+        for cp in cp_rows:
+            cp_cards.append(frappe._dict({
+                "name": cp.name,
+                "amount": cp.amount,
+                "card": (cp.mode_of_payment or "").upper(),
+                "receipt_no": cp.trans_no,
+                "memo": f"Customer Payment: {cp.customer}",
+                "shift": cp.shift,
+                "is_customer_payment": 1,
+            }))
+    cards = sc_cards + cp_cards
     if not cards:
         frappe.throw("Selected cards not found in the system")
 
@@ -3466,6 +4016,7 @@ def post_station_cards_to_supplier(card_names, supplier_account, posting_date=No
             holding_map[acc] = round(holding_map.get(acc, 0.0) + flt(c.get("amount")), 2)
 
         for h_acc, h_amt in holding_map.items():
+            _validate_card_holding_destination(h_acc, supplier_account)
             je.append("accounts", {
                 "account": h_acc,
                 "credit_in_account_currency": h_amt,
@@ -3477,17 +4028,28 @@ def post_station_cards_to_supplier(card_names, supplier_account, posting_date=No
         je.submit()
         jv_name = je.name
 
-    # Update Station Cards status
+    # Update Station Cards and Customer Payment statuses
     memo_suffix = f" [Posted to {supplier_account}: KES {credited_amt:,.2f} on {posting_date}{(' (Ref: ' + str(reference) + ')') if reference else ''}{(' (JV: ' + str(jv_name) + ')') if jv_name else ''}]"
 
-    frappe.db.sql("""
-        UPDATE `tabStation Cards`
-        SET is_reconciled = 1,
-            reconciled_by = %s,
-            reconciled_date = %s,
-            memo = CONCAT(IFNULL(memo, ''), %s)
-        WHERE name IN %s
-    """, (by_name, now_dt, memo_suffix, tuple(card_names)))
+    if sc_names:
+        frappe.db.sql("""
+            UPDATE `tabStation Cards`
+            SET is_reconciled = 1,
+                reconciled_by = %s,
+                reconciled_date = %s,
+                memo = CONCAT(IFNULL(memo, ''), %s)
+            WHERE name IN %s
+        """, (by_name, now_dt, memo_suffix, tuple(sc_names)))
+
+    cp_names = [c.name for c in cp_cards]
+    if cp_names:
+        frappe.db.sql("""
+            UPDATE `tabCustomer Payment`
+            SET is_reconciled = 1,
+                reconciled_by = %s,
+                reconciled_date = %s
+            WHERE name IN %s
+        """, (by_name, now_dt, tuple(cp_names)))
 
     frappe.db.commit()
 
@@ -3499,6 +4061,184 @@ def post_station_cards_to_supplier(card_names, supplier_account, posting_date=No
         "credited_amount": credited_amt,
         "supplier_account": supplier_account,
         "journal_entry": jv_name
+    }
+
+
+def _validate_card_holding_destination(holding_account, destination_account):
+    """
+    Prevents cross-brand mispostings (e.g. posting KCB or Equity card holding to Rubis/Galana supplier A/C,
+    or posting Rubis cards to Galana A/C).
+    """
+    h_up = (holding_account or "").upper()
+    d_up = (destination_account or "").upper()
+    d_type = (frappe.db.get_value("Account", destination_account, "account_type") or "").upper()
+
+    is_supp_dest = ("RUBIS A/C" in d_up) or ("GALANA A/C" in d_up) or (d_type == "PAYABLE") or ("CREDITOR" in d_up)
+
+    if "KCB" in h_up:
+        if is_supp_dest or "EQUITY" in d_up:
+            frappe.throw(
+                f"Blocked wrong posting: '{holding_account}' (KCB Cards) cannot be posted to '{destination_account}'. "
+                "Please select the matching KCB Bank account."
+            )
+    elif "EQUITY" in h_up:
+        if is_supp_dest or "KCB" in d_up:
+            frappe.throw(
+                f"Blocked wrong posting: '{holding_account}' (Equity Cards) cannot be posted to '{destination_account}'. "
+                "Please select the matching Equity Bank account."
+            )
+    elif "RUBIS CARDS HOLDING" in h_up:
+        if "GALANA" in d_up or "KCB" in d_up or "EQUITY" in d_up:
+            frappe.throw(
+                f"Blocked wrong posting: '{holding_account}' (Rubis Cards) cannot be posted to '{destination_account}'. "
+                "Please select the Rubis Supplier account."
+            )
+    elif "GALANA CARDS HOLDING" in h_up:
+        if "RUBIS" in d_up or "KCB" in d_up or "EQUITY" in d_up:
+            frappe.throw(
+                f"Blocked wrong posting: '{holding_account}' (Galana Cards) cannot be posted to '{destination_account}'. "
+                "Please select the Galana Supplier account."
+            )
+
+
+@frappe.whitelist()
+def post_card_credit_memo(holding_account, supplier_account, amount, posting_date=None, reference=None, notes=None, station=None):
+    """
+    Posts a single daily lump-sum Supplier Credit Memo transfer directly from a Card Holding Account
+    to the Supplier / Bank Account (Dr Supplier A/C, Cr Card Holding Account) without altering
+    individual Station Cards records. Any timing cut-off difference stays in Card Holding.
+    """
+    from frappe.utils import flt, today
+
+    amt = round(flt(amount), 2)
+    if amt <= 0:
+        frappe.throw("Credit Memo amount must be greater than zero.")
+    if not holding_account or not frappe.db.exists("Account", holding_account):
+        frappe.throw("Please select a valid Card Holding Account.")
+    if not supplier_account or not frappe.db.exists("Account", supplier_account):
+        frappe.throw("Please select a valid Supplier / Bank Account.")
+
+    _validate_card_holding_destination(holding_account, supplier_account)
+
+    posting_date = posting_date or today()
+    ref_clean = (reference or "").strip()
+    if not ref_clean:
+        frappe.throw("Please enter the Supplier Credit Memo / Reference Number (e.g. CN55906207).")
+
+    # Prevent accidental duplicate Credit Memo posting with same reference & supplier account
+    existing_jv = frappe.db.sql("""
+        SELECT je.name
+        FROM `tabJournal Entry` je
+        JOIN `tabJournal Entry Account` jea ON jea.parent = je.name
+        WHERE je.docstatus = 1
+          AND je.cheque_no = %s
+          AND jea.account = %s
+          AND jea.debit_in_account_currency > 0
+        LIMIT 1
+    """, (ref_clean, supplier_account), as_dict=True)
+    if existing_jv:
+        frappe.throw(f"Credit Memo '{ref_clean}' has already been posted to {supplier_account} in Journal Entry {existing_jv[0].name}.")
+
+    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+
+    je = frappe.new_doc("Journal Entry")
+    je.voucher_type = "Journal Entry"
+    je.company = company
+    je.posting_date = posting_date
+    je.cheque_no = ref_clean
+    je.cheque_date = posting_date
+    st_label = f" [{station}]" if station else ""
+    note_clean = (notes or "").strip()
+    je.user_remark = f"[CARD CREDIT MEMO]{st_label} {ref_clean}: KES {amt:,.2f} from {holding_account} to {supplier_account}. {note_clean}".strip()
+
+    # Debit: Supplier / Bank Account
+    supp_row = {
+        "account": supplier_account,
+        "debit_in_account_currency": amt,
+        "user_remark": f"Supplier Credit Memo {ref_clean}{(' - ' + note_clean) if note_clean else ''}"
+    }
+    acc_type = frappe.db.get_value("Account", supplier_account, "account_type")
+    if acc_type == "Payable":
+        supp_row["party_type"] = "Supplier"
+        upper_supp = f"{supplier_account} {holding_account} {station or ''}".upper()
+        if "RUBIS" in upper_supp:
+            supp_row["party"] = "RUBIS KENYA"
+        elif "GALANA" in upper_supp:
+            supp_row["party"] = "Galana Annex"
+        else:
+            first_supp = frappe.get_all("Supplier", limit=1)
+            supp_row["party"] = first_supp[0].name if first_supp else None
+    je.append("accounts", supp_row)
+
+    # Credit: Card Holding Account
+    je.append("accounts", {
+        "account": holding_account,
+        "credit_in_account_currency": amt,
+        "user_remark": f"Clear Card Holding via Credit Memo {ref_clean}"
+    })
+
+    je.flags.ignore_permissions = True
+    je.insert()
+    je.submit()
+    frappe.db.commit()
+
+    return {
+        "success": True,
+        "journal_entry": je.name,
+        "amount": amt,
+        "reference": ref_clean,
+        "holding_account": holding_account,
+        "supplier_account": supplier_account,
+        "message": f"Posted Credit Memo {ref_clean} (KES {amt:,.2f}) from {holding_account} to {supplier_account} — JV: {je.name}"
+    }
+
+
+@frappe.whitelist()
+def verify_station_cards_portal(card_names, reference=None, notes=None):
+    """
+    Marks individual Station Cards as verified/reconciled against the Cards Portal
+    WITHOUT creating a Journal Entry (used when the supplier's daily lump-sum Credit Memo
+    is posted separately via post_card_credit_memo).
+    """
+    from frappe.utils import now_datetime
+    import json
+
+    if isinstance(card_names, str):
+        try:
+            card_names = json.loads(card_names)
+        except Exception:
+            card_names = [n.strip() for n in card_names.split(",") if n.strip()]
+
+    if not card_names:
+        frappe.throw("No station cards selected to verify.")
+
+    user_fullname = frappe.get_cached_value("User", frappe.session.user, "full_name") or frappe.session.user
+    by_name = f"{user_fullname} ({frappe.session.user})"
+    now_dt = now_datetime()
+
+    ref_clean = (reference or "").strip()
+    note_clean = (notes or "").strip()
+    memo_parts = ["Verified on Cards Portal"]
+    if ref_clean:
+        memo_parts.append(f"Ref: {ref_clean}")
+    if note_clean:
+        memo_parts.append(note_clean)
+    memo_suffix = " [" + " | ".join(memo_parts) + "]"
+
+    frappe.db.sql("""
+        UPDATE `tabStation Cards`
+        SET is_reconciled = 1,
+            reconciled_by = %s,
+            reconciled_date = %s,
+            memo = CONCAT(IFNULL(memo, ''), %s)
+        WHERE name IN %s
+    """, (by_name, now_dt, memo_suffix, tuple(card_names)))
+    frappe.db.commit()
+
+    return {
+        "success": True,
+        "count": len(card_names),
+        "message": f"Verified {len(card_names)} card(s) against Cards Portal."
     }
 
 
@@ -4006,6 +4746,476 @@ def submit_account_transfer(paid_from_account, paid_to_account, amount, posting_
         "success": True,
         "journal_entry": je.name,
         "message": f"Transfer of KES {val_amount:,.2f} from {paid_from_account} to {paid_to_account} posted successfully ({je.name})!"
+    }
+
+
+@frappe.whitelist()
+def get_transfer_history(from_date=None, to_date=None, account=None, search=None, status_filter=None):
+    """
+    Returns historical posted/cleared/transferred account-to-account Journal Entries
+    (Account Transfers, Payment Reconciliations, Purchase Reconciliations, Card/Top-Up Postings, Contra Entries)
+    with a clear status for each entry so directors can inspect, edit, or delete them.
+    """
+    from frappe.utils import today, add_days, formatdate, flt
+
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    to_dt = to_date or today()
+    from_dt = from_date or add_days(to_dt, -90)
+
+    sf = (status_filter or "all").lower()
+    if sf == "active":
+        docstatus_clause = "je.docstatus = 1"
+    elif sf == "cancelled":
+        docstatus_clause = "je.docstatus = 2"
+    else:
+        docstatus_clause = "je.docstatus IN (1, 2)"
+
+    conditions = [
+        docstatus_clause,
+        "je.company = %s",
+        "je.posting_date BETWEEN %s AND %s",
+        """(
+            IFNULL(je.user_remark, '') LIKE '%%[ACCOUNT TRANSFER]%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%[PAYMENT_RECON:%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%[PURCHASE RECONCILIATION]%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%[CARDS%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%[TOPUP%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%Transferred%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%Posted to%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%Consolidat%%'
+            OR IFNULL(je.user_remark, '') LIKE '%%Reconcil%%'
+            OR je.voucher_type IN ('Contra Entry', 'Bank Entry', 'Cash Entry')
+        )""",
+    ]
+    params = [company, from_dt, to_dt]
+
+    if account:
+        conditions.append("""
+            EXISTS (
+                SELECT 1 FROM `tabJournal Entry Account` jea_f
+                WHERE jea_f.parent = je.name AND jea_f.account = %s
+            )
+        """)
+        params.append(account)
+
+    if search and search.strip():
+        s_like = f"%{search.strip()}%"
+        conditions.append("""(
+            je.name LIKE %s
+            OR IFNULL(je.cheque_no, '') LIKE %s
+            OR IFNULL(je.user_remark, '') LIKE %s
+            OR EXISTS (
+                SELECT 1 FROM `tabJournal Entry Account` jea_s
+                WHERE jea_s.parent = je.name AND jea_s.account LIKE %s
+            )
+        )""")
+        params.extend([s_like, s_like, s_like, s_like])
+
+    where_sql = " AND ".join(conditions)
+    jes = frappe.db.sql(f"""
+        SELECT je.name, je.posting_date, je.voucher_type, je.cheque_no, je.user_remark,
+               je.total_debit, je.owner, je.creation, je.docstatus
+        FROM `tabJournal Entry` je
+        WHERE {where_sql}
+        ORDER BY je.posting_date DESC, je.creation DESC
+        LIMIT 300
+    """, tuple(params), as_dict=True)
+
+    if not jes:
+        return {
+            "records": [],
+            "total_count": 0,
+            "total_amount": 0.0,
+            "from_date": from_dt,
+            "to_date": to_dt,
+        }
+
+    je_names = [j.name for j in jes]
+    je_rows = frappe.db.sql("""
+        SELECT parent, account, party_type, party,
+               debit_in_account_currency AS debit,
+               credit_in_account_currency AS credit
+        FROM `tabJournal Entry Account`
+        WHERE parent IN %s
+        ORDER BY idx ASC
+    """, (tuple(je_names),), as_dict=True)
+
+    rows_by_parent = {}
+    for r in je_rows:
+        rows_by_parent.setdefault(r.parent, []).append(r)
+
+    user_cache = {}
+    records = []
+    total_amt = 0.0
+
+    for j in jes:
+        lines = rows_by_parent.get(j.name, [])
+        credit_accs = [l.account for l in lines if flt(l.credit) > 0]
+        debit_accs = [l.account for l in lines if flt(l.debit) > 0]
+        from_acc = credit_accs[0] if credit_accs else ""
+        to_acc = debit_accs[0] if debit_accs else ""
+        amt = flt(j.total_debit, 2)
+        if j.docstatus == 1:
+            total_amt += amt
+
+        remark = j.user_remark or ""
+        rem_up = remark.upper()
+        if "[ACCOUNT TRANSFER]" in rem_up:
+            category = "Account Transfer"
+            cat_color = "emerald"
+        elif "[PAYMENT_RECON:" in rem_up:
+            category = "Payment Recon"
+            cat_color = "blue"
+        elif "[PURCHASE RECONCILIATION]" in rem_up:
+            category = "Purchase Recon"
+            cat_color = "amber"
+        elif "CARD" in rem_up or "TOPUP" in rem_up or "TOP UP" in rem_up:
+            category = "Card / Top-Up"
+            cat_color = "purple"
+        else:
+            category = j.voucher_type or "Transfer"
+            cat_color = "indigo"
+
+        if j.docstatus == 2:
+            status_label = "Cancelled"
+            status_color = "red"
+        elif any(k in rem_up for k in ("RECON", "CLEARED", "TOPUP", "TOP UP", "CARD")):
+            status_label = "Cleared / Reconciled"
+            status_color = "emerald"
+        else:
+            status_label = "Posted / Transferred"
+            status_color = "blue"
+
+        if j.owner not in user_cache:
+            user_cache[j.owner] = frappe.db.get_value("User", j.owner, "full_name") or j.owner
+
+        records.append({
+            "voucher_no": j.name,
+            "posting_date": str(j.posting_date),
+            "date_formatted": formatdate(j.posting_date, "dd MMM yyyy"),
+            "category": category,
+            "category_color": cat_color,
+            "from_account": from_acc,
+            "to_account": to_acc,
+            "from_label": from_acc.replace(" - KIL", ""),
+            "to_label": to_acc.replace(" - KIL", ""),
+            "amount": amt,
+            "reference": j.cheque_no or "",
+            "remarks": remark,
+            "owner": user_cache[j.owner],
+            "row_count": len(lines),
+            "docstatus": j.docstatus,
+            "status": status_label,
+            "status_color": status_color,
+        })
+
+    return {
+        "records": records,
+        "total_count": len(records),
+        "total_amount": round(total_amt, 2),
+        "from_date": from_dt,
+        "to_date": to_dt,
+    }
+
+
+@frappe.whitelist()
+def update_account_transfer(voucher_name, paid_from_account, paid_to_account, amount, posting_date=None, reference=None, remarks=None):
+    """
+    Edits a posted transfer Journal Entry by cancelling the original voucher
+    and posting a clean replacement Journal Entry with the updated details.
+    """
+    from frappe.utils import flt, today
+
+    if not voucher_name or not frappe.db.exists("Journal Entry", voucher_name):
+        frappe.throw(f"Journal Entry '{voucher_name}' not found.")
+
+    val_amount = flt(amount)
+    if val_amount <= 0:
+        frappe.throw("Please enter a valid transfer amount greater than 0.")
+    if not paid_from_account or not paid_to_account:
+        frappe.throw("Both Source Account and Destination Account are required.")
+    if paid_from_account == paid_to_account:
+        frappe.throw("Source Account and Destination Account cannot be the same.")
+
+    old_je = frappe.get_doc("Journal Entry", voucher_name)
+    if old_je.docstatus == 1:
+        old_je.flags.ignore_permissions = True
+        old_je.cancel()
+
+    memo = (remarks or "").strip()
+    if f"Edited from {voucher_name}" not in memo:
+        memo = f"{memo} (Edited from {voucher_name})".strip()
+
+    res = submit_account_transfer(
+        paid_from_account=paid_from_account,
+        paid_to_account=paid_to_account,
+        amount=val_amount,
+        posting_date=posting_date or str(old_je.posting_date) or today(),
+        reference=reference,
+        remarks=memo,
+    )
+    res["old_voucher"] = voucher_name
+    res["message"] = f"Transfer updated: cancelled {voucher_name} and posted {res['journal_entry']} (KES {val_amount:,.2f})."
+    return res
+
+
+@frappe.whitelist()
+def delete_account_transfer(voucher_name):
+    """
+    Deletes/cancels a posted transfer Journal Entry, reversing its GL impact
+    and resetting any linked Customer Payment or Station Purchase reconciliation status.
+    """
+    import re
+
+    if not voucher_name or not frappe.db.exists("Journal Entry", voucher_name):
+        frappe.throw(f"Journal Entry '{voucher_name}' not found.")
+
+    je = frappe.get_doc("Journal Entry", voucher_name)
+    remark = je.user_remark or ""
+
+    if je.docstatus == 1:
+        je.flags.ignore_permissions = True
+        je.cancel()
+
+    # Reset linked Customer Payment if this was a payment reconciliation JE
+    cp_match = re.search(r"\[PAYMENT_RECON:([^\]]+)\]", remark)
+    if cp_match:
+        cp_name = cp_match.group(1).strip()
+        if frappe.db.exists("Customer Payment", cp_name):
+            frappe.db.sql("""
+                UPDATE `tabCustomer Payment`
+                SET is_reconciled = 0, reconciled_by = '', reconciled_date = NULL
+                WHERE name = %s
+            """, (cp_name,))
+
+    # Reset linked Station Purchase if this was a purchase reconciliation JE
+    linked_sps = frappe.db.sql("""
+        SELECT name FROM `tabStation Purchase`
+        WHERE reconciled_voucher = %s
+    """, (voucher_name,), as_dict=True)
+    for sp in linked_sps:
+        frappe.db.set_value("Station Purchase", sp.name, {
+            "reconciliation_status": "Pending Reconcile",
+            "reconciled_date": None,
+            "reconciled_by": "",
+            "reconciled_voucher": "",
+            "reconciled_account": "",
+        }, update_modified=False)
+
+    # Delete the cancelled Journal Entry if unlinked; otherwise keep cancelled (GL already reversed)
+    deleted_hard = False
+    try:
+        frappe.delete_doc("Journal Entry", voucher_name, ignore_permissions=True, force=True)
+        deleted_hard = True
+    except Exception:
+        deleted_hard = False
+
+    frappe.db.commit()
+
+    return {
+        "success": True,
+        "voucher_no": voucher_name,
+        "deleted": deleted_hard,
+        "message": f"Transfer {voucher_name} has been {'deleted' if deleted_hard else 'cancelled'} and all balances reversed.",
+    }
+
+
+@frappe.whitelist()
+def get_holding_account_statement(holding_type, station=None, account=None, from_date=None, to_date=None, search=None):
+    """
+    Unified Holding Account Statement (with Opening Balance, Inflows, Outflows/Clearings,
+    Running Balance, and Closing Balance) for all 4 Holding Account workspaces:
+      - 'topups'    : Top Up Holding Account - <Station> - KIL
+      - 'cards'     : Station Cards Holding Accounts (Rubis/Galana/KCB/Equity)
+      - 'creditors' : Creditors Holding - <Station> - KIL (Liability: Credit=In, Debit=Cleared Out)
+      - 'payments'  : Payments Holding Account - <Station> - KIL (Asset: Debit=In, Credit=Cleared Out)
+    """
+    from frappe.utils import today, get_first_day, formatdate, flt
+
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    to_dt = to_date or today()
+    from_dt = from_date or str(get_first_day(to_dt))
+
+    ht = (holding_type or "").lower().strip()
+    st_clean = station if (station and station not in ("ALL", "All Stations", "")) else None
+    is_gal = bool(st_clean and "GALANA" in st_clean.upper())
+    is_rub = bool(st_clean and ("RUBIS" in st_clean.upper() or "POA" in st_clean.upper()))
+
+    # 1. Resolve active holding accounts for this holding_type & station
+    if ht == "topups":
+        type_cond = "LOCATE('Top Up Holding', name) > 0"
+    elif ht == "cards":
+        type_cond = "LOCATE('Cards Holding', name) > 0"
+    elif ht == "creditors":
+        type_cond = "LOCATE('Creditors Holding', name) > 0"
+    elif ht == "payments":
+        type_cond = "LOCATE('Payments Holding', name) > 0"
+    else:
+        type_cond = "(LOCATE('Holding', name) > 0 OR LOCATE('Top Up', name) > 0)"
+
+    acc_rows = frappe.db.sql(f"""
+        SELECT name, account_name, root_type, account_type
+        FROM `tabAccount`
+        WHERE is_group = 0
+          AND IFNULL(disabled, 0) = 0
+          AND company = %s
+          AND {type_cond}
+        ORDER BY name ASC
+    """, (company,), as_dict=True)
+
+    filtered_accs = []
+    for a in acc_rows:
+        up = a.name.upper()
+        if is_gal and "GALANA" not in up:
+            continue
+        if is_rub and ("RUBIS" not in up and "POA" not in up):
+            continue
+        filtered_accs.append(a)
+
+    if not filtered_accs:
+        filtered_accs = acc_rows
+
+    accounts_list = [{"name": a.name, "label": (a.account_name or a.name.replace(" - KIL", ""))} for a in filtered_accs]
+    target_accounts = [account] if (account and any(a["name"] == account for a in accounts_list)) else [a["name"] for a in accounts_list]
+
+    is_credit_normal = (ht == "creditors")
+
+    if not target_accounts:
+        return {
+            "holding_type": ht,
+            "is_credit_normal": is_credit_normal,
+            "accounts_list": [],
+            "active_account": "",
+            "from_date": from_dt,
+            "to_date": to_dt,
+            "opening_balance": 0.0,
+            "total_in": 0.0,
+            "total_out": 0.0,
+            "closing_balance": 0.0,
+            "records": [],
+        }
+
+    # 2. Opening Balance prior to from_date
+    op_row = frappe.db.sql("""
+        SELECT COALESCE(SUM(debit), 0) AS dr, COALESCE(SUM(credit), 0) AS cr
+        FROM `tabGL Entry`
+        WHERE account IN %s
+          AND is_cancelled = 0
+          AND posting_date < %s
+    """, (tuple(target_accounts), from_dt), as_dict=True)[0]
+    opening_balance = round(flt(op_row.cr - op_row.dr if is_credit_normal else op_row.dr - op_row.cr), 2)
+
+    # 3. Period GL Entries in chronological order
+    gl_rows = frappe.db.sql("""
+        SELECT
+            gl.name,
+            gl.posting_date,
+            gl.creation,
+            gl.account,
+            gl.voucher_type,
+            gl.voucher_no,
+            gl.against,
+            gl.party_type,
+            gl.party,
+            gl.debit,
+            gl.credit,
+            gl.remarks
+        FROM `tabGL Entry` gl
+        WHERE gl.account IN %s
+          AND gl.is_cancelled = 0
+          AND gl.posting_date BETWEEN %s AND %s
+        ORDER BY gl.posting_date ASC, gl.creation ASC, gl.name ASC
+    """, (tuple(target_accounts), from_dt, to_dt), as_dict=True)
+
+    # Fetch JE user_remarks for Journal Entries so descriptions are rich and clear
+    je_nos = list({g.voucher_no for g in gl_rows if g.voucher_type == "Journal Entry" and g.voucher_no})
+    je_meta = {}
+    if je_nos:
+        for jm in frappe.db.sql("""
+            SELECT name, cheque_no, user_remark
+            FROM `tabJournal Entry`
+            WHERE name IN %s
+        """, (tuple(je_nos),), as_dict=True):
+            je_meta[jm.name] = jm
+
+    running = opening_balance
+    total_in = 0.0
+    total_out = 0.0
+    records = []
+    search_q = (search or "").strip().lower()
+
+    for g in gl_rows:
+        dr = flt(g.debit, 2)
+        cr = flt(g.credit, 2)
+
+        if is_credit_normal:
+            inflow = cr
+            outflow = dr
+        else:
+            inflow = dr
+            outflow = cr
+
+        running = round(running + inflow - outflow, 2)
+
+        jm = je_meta.get(g.voucher_no) or {}
+        raw_rem = (g.remarks or "").strip()
+        je_rem = (jm.get("user_remark") or "").strip()
+        ref_no = (jm.get("cheque_no") or "").strip()
+        description = raw_rem if (raw_rem and raw_rem.lower() != "no remarks") else (je_rem or f"{g.voucher_type} {g.voucher_no}")
+        against_clean = (g.against or "").replace(" - KIL", "")
+        acc_clean = (g.account or "").replace(" - KIL", "")
+
+        if inflow > 0 and outflow == 0:
+            movement = "Entered Holding"
+            move_color = "emerald"
+        elif outflow > 0 and inflow == 0:
+            movement = "Cleared / Transferred Out"
+            move_color = "red"
+        else:
+            movement = "Adjustment"
+            move_color = "slate"
+
+        if search_q:
+            hay = f"{g.voucher_no} {acc_clean} {against_clean} {description} {ref_no} {g.party or ''}".lower()
+            if search_q not in hay:
+                continue
+
+        total_in = round(total_in + inflow, 2)
+        total_out = round(total_out + outflow, 2)
+
+        records.append({
+            "date": str(g.posting_date),
+            "date_formatted": formatdate(g.posting_date, "dd MMM yyyy"),
+            "voucher_type": g.voucher_type,
+            "voucher_no": g.voucher_no,
+            "account": g.account,
+            "account_label": acc_clean,
+            "against": against_clean,
+            "party": g.party or "",
+            "reference": ref_no,
+            "description": description,
+            "inflow": inflow,
+            "outflow": outflow,
+            "running_balance": running,
+            "movement": movement,
+            "move_color": move_color,
+            "is_je": 1 if g.voucher_type == "Journal Entry" else 0,
+        })
+
+    closing_balance = round(opening_balance + total_in - total_out, 2) if not search_q else running
+
+    return {
+        "holding_type": ht,
+        "is_credit_normal": is_credit_normal,
+        "accounts_list": accounts_list,
+        "active_account": account or "",
+        "from_date": from_dt,
+        "to_date": to_dt,
+        "opening_balance": opening_balance,
+        "total_in": total_in,
+        "total_out": total_out,
+        "closing_balance": closing_balance,
+        "records": records,
     }
 
 
@@ -4880,12 +6090,32 @@ def reconcile_station_purchases(purchase_names, supplier_account=None, posting_d
         if not frappe.db.exists("Account", target_account):
             frappe.throw(f"Supplier account '{target_account}' does not exist.")
 
-        # Determine station name for audit note
-        station_name = frappe.db.get_value("Shift", sp.shift, "station") if sp.shift else "Station"
+        # Determine the Creditors Holding (or legacy Payable) account credited on the Purchase Invoice
         inv_ref = sp.document_invoice_number or sp.tax_invoice_number or sp.name
+        holding_account = None
+        pi_match = frappe.db.sql("""
+            SELECT credit_to FROM `tabPurchase Invoice`
+            WHERE docstatus = 1 AND remarks LIKE %s
+            ORDER BY creation DESC LIMIT 1
+        """, (f"%[STATION_PURCHASE:{sp.name}]%",), as_dict=True)
+        if pi_match and pi_match[0].get("credit_to"):
+            holding_account = pi_match[0]["credit_to"]
+        elif inv_ref:
+            pi_fallback = frappe.db.sql("""
+                SELECT credit_to FROM `tabPurchase Invoice`
+                WHERE docstatus = 1 AND supplier = %s AND bill_no = %s
+                ORDER BY creation DESC LIMIT 1
+            """, (sp.supplier, inv_ref), as_dict=True)
+            if pi_fallback and pi_fallback[0].get("credit_to"):
+                holding_account = pi_fallback[0]["credit_to"]
+        if not holding_account:
+            holding_account = payable_account
+
+        # Determine station name for audit note
+        station_name = getattr(sp, "station", None) or (frappe.db.get_value("Shift", sp.shift, "station") if sp.shift else "Station")
         posting_dt = posting_date or sp.receiving_date or sp.document_date or today()
 
-        # Create Journal Entry to post whole amount to Supplier Account
+        # Create Journal Entry to clear from Creditors Holding Account to Supplier Account
         je = frappe.new_doc("Journal Entry")
         je.voucher_type = "Journal Entry"
         je.company = company
@@ -4895,16 +6125,16 @@ def reconcile_station_purchases(purchase_names, supplier_account=None, posting_d
         je.user_remark = (
             f"[PURCHASE RECONCILIATION] Reconciled {sp.name} | Supplier: {sp.supplier} | "
             f"Station: {station_name} | Invoice: {inv_ref} | Whole Amount: KES {gt:,.2f} "
-            f"posted to {target_account}. Reconciled by: {user_fullname}. {audit_note or ''}"
+            f"cleared from {holding_account} to {target_account}. Reconciled by: {user_fullname}. {audit_note or ''}"
         ).strip()
 
-        # Debit: Creditors - KIL (Supplier) for whole amount
+        # Debit: Creditors Holding - <Station> - KIL (or legacy Creditors - KIL) for whole amount
         je.append("accounts", {
-            "account": payable_account,
+            "account": holding_account,
             "party_type": "Supplier",
             "party": sp.supplier,
             "debit_in_account_currency": gt,
-            "user_remark": f"Purchase Reconciled: {sp.name} ({inv_ref})"
+            "user_remark": f"Purchase Reconciled from {holding_account}: {sp.name} ({inv_ref})"
         })
 
         # Credit: Supplier Account (e.g. RUBIS A/C - KIL or GALANA A/C - KIL) for whole amount

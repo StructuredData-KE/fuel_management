@@ -1,4 +1,15 @@
 <style>
+/* Frappe Desk Navbar & Awesomebar Protection */
+header.navbar .collapse,
+header.navbar .navbar-collapse,
+.navbar-collapse.collapse,
+.navbar .search-bar {
+    visibility: visible !important;
+}
+.navbar .search-bar {
+    display: flex !important;
+}
+
 /* Reset and Base Styles */
 .exec-dash-wrapper {
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -15,15 +26,14 @@
     box-sizing: border-box;
 }
 
-/* Sidebar */
-/* Sidebar */
+/* Sidebar — Sleek Dark Navy Executive Theme */
 .exec-sidebar {
-    width: 275px;
-    background-color: #f8fafc;
-    border-right: 1px solid #e2e8f0;
+    width: 256px;
+    background-color: #0f172a;
+    border-right: 1px solid #1e293b;
     display: flex;
     flex-direction: column;
-    padding: 20px 0 0 0;
+    padding: 18px 0 0 0;
     flex-shrink: 0;
     position: fixed;
     height: 100vh;
@@ -33,121 +43,194 @@
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 #f8fafc;
+    scrollbar-color: #334155 #0f172a;
 }
 
 .exec-sidebar::-webkit-scrollbar {
     width: 5px;
 }
 .exec-sidebar::-webkit-scrollbar-track {
-    background: #f8fafc;
+    background: #0f172a;
 }
 .exec-sidebar::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: #334155;
     border-radius: 4px;
 }
 .exec-sidebar::-webkit-scrollbar-thumb:hover {
-    background: #94a3b8;
+    background: #475569;
 }
 
 .exec-brand {
-    padding: 0 20px;
-    margin-bottom: 18px;
+    padding: 0 16px 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.exec-brand-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #f59e0b;
+    color: #0f172a;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    letter-spacing: -0.3px;
 }
 
 .exec-brand-title {
-    color: #f59e0b; /* Orange */
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.5px;
+    color: #f8fafc;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
     display: block;
+    line-height: 1.2;
 }
 
 .exec-brand-subtitle {
-    color: #059669; /* Green */
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 500;
     display: block;
-    margin-top: 3px;
+    margin-top: 2px;
 }
 
 .exec-nav {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 0 10px 20px 10px;
+    gap: 2px;
+    padding: 4px 12px 20px 12px;
     flex: 1;
+}
+
+.exec-nav-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 14px 10px 5px 10px;
+    user-select: none;
 }
 
 .exec-nav-item {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 12px;
+    padding: 8px 10px;
     border-radius: 8px;
-    text-decoration: none;
-    color: #475569;
+    text-decoration: none !important;
+    color: #cbd5e1 !important;
     font-size: 13px;
-    font-weight: 600;
-    transition: all 0.15s ease;
+    font-weight: 500;
+    transition: background-color 0.14s ease, color 0.14s ease;
     cursor: pointer;
+    line-height: 1.3;
 }
 
 .exec-nav-item:hover {
-    background-color: #ffffff;
-    color: #0f172a;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    background-color: #1e293b;
+    color: #f8fafc !important;
 }
 
 .exec-nav-item.active {
-    background-color: #f59e0b;
-    color: #ffffff !important;
-    box-shadow: 0 2px 4px rgba(245, 158, 11, 0.25);
+    background-color: #f59e0b !important;
+    color: #0f172a !important;
     font-weight: 700;
+    box-shadow: 0 2px 6px rgba(245, 158, 11, 0.25);
 }
 
 .exec-nav-item .material-symbols-outlined {
-    font-size: 19px;
+    font-size: 18px;
     flex-shrink: 0;
+    color: #94a3b8;
+    transition: color 0.14s ease;
 }
 
-/* Collapsible Dropdown Section Headers */
+.exec-nav-item:hover .material-symbols-outlined {
+    color: #e2e8f0;
+}
+
+.exec-nav-item.active .material-symbols-outlined,
+.exec-nav-item.active span,
+.exec-nav-item.active div {
+    color: #0f172a !important;
+}
+
+.exec-sidebar-bal {
+    font-family: "Inter", -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #94a3b8;
+    flex-shrink: 0;
+    margin-left: auto;
+}
+
+.exec-nav-item.active .exec-sidebar-bal {
+    color: #0f172a !important;
+    font-weight: 800;
+}
+
+/* Collapsible Section Headers — Unified Dark Executive Style */
 .exec-nav-section-wrapper {
-    margin-top: 6px;
-    margin-bottom: 2px;
+    margin-top: 2px;
+    margin-bottom: 1px;
 }
 
 .exec-nav-section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 10px;
-    border-radius: 7px;
+    padding: 8px 10px;
+    border-radius: 8px;
     cursor: pointer;
     user-select: none;
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    transition: all 0.15s ease;
-    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 500;
+    color: #cbd5e1;
+    background: transparent;
+    border: none;
+    transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .exec-nav-section-header:hover {
-    filter: brightness(0.96);
-    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    background-color: #1e293b;
+    color: #f8fafc;
 }
 
 .exec-nav-section-header .section-left {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 10px;
+}
+
+.exec-nav-section-header .section-left .material-symbols-outlined {
+    font-size: 18px;
+    color: #94a3b8;
+}
+
+.exec-nav-section-header:hover .section-left .material-symbols-outlined {
+    color: #e2e8f0;
+}
+
+.exec-count-pill {
+    font-size: 11px;
+    font-weight: 600;
+    background: #1e293b;
+    color: #94a3b8;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-variant-numeric: tabular-nums;
 }
 
 .exec-nav-section-header .section-chevron {
-    font-size: 17px;
+    font-size: 16px;
+    color: #64748b;
     transition: transform 0.2s ease;
 }
 
@@ -159,8 +242,15 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 3px 0 3px 6px;
+    padding: 3px 0 4px 10px;
+    margin-left: 17px;
+    border-left: 1px solid #1e293b;
     transition: all 0.2s ease;
+}
+
+.exec-nav-section-body .exec-nav-item {
+    padding: 7px 10px;
+    font-size: 12.5px;
 }
 
 .exec-nav-section-body.collapsed {
@@ -168,43 +258,115 @@
 }
 
 .exec-nav-bottom {
-    padding: 12px 10px 24px 10px;
-    border-top: 1px solid #e2e8f0;
+    padding: 12px 4px 16px 4px;
+    border-top: 1px solid #1e293b;
     margin-top: 16px;
     display: flex;
     flex-direction: column;
     gap: 3px;
 }
 
-/* Main Content */
+/* Main Content — Crisp, Readable, Consistent Spacing */
 .exec-main {
     flex: 1;
-    margin-left: 275px;
-    padding: 32px;
+    margin-left: 256px;
+    padding: 28px 32px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 20px;
+    background-color: #f8fafc;
+    min-width: 0;
 }
 
 .exec-header {
     display: flex;
     justify-content: space-between;
-    align-items: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 14px;
 }
 
 .exec-header-title {
-    font-size: 32px;
+    font-size: 24px;
     font-weight: 700;
     color: #0f172a;
-    line-height: 1.2;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
     margin: 0;
 }
 
 .exec-header-subtitle {
     font-size: 13px;
-    font-family: "JetBrains Mono", monospace;
     color: #64748b;
     margin: 4px 0 0 0;
+}
+
+/* Global Clean Table & Typography Normalization */
+.exec-main table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+}
+
+.exec-main table.table-bordered,
+.exec-main table.table-bordered th,
+.exec-main table.table-bordered td {
+    border-left: none !important;
+    border-right: none !important;
+    border-top: none !important;
+}
+
+.exec-main table thead th {
+    background: #f8fafc !important;
+    color: #64748b !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.02em;
+    padding: 11px 14px !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    white-space: nowrap;
+}
+
+.exec-main table tbody td {
+    font-size: 13px !important;
+    line-height: 1.45 !important;
+    padding: 11px 14px !important;
+    border-bottom: 1px solid #f1f5f9 !important;
+    color: #1e293b;
+    vertical-align: middle !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.exec-main table tbody tr:hover {
+    background-color: #f8fafc;
+}
+
+.exec-main table tfoot td {
+    font-size: 13px !important;
+    padding: 11px 14px !important;
+    border-top: 1px solid #cbd5e1 !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.exec-main .exec-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.exec-main .exec-card-title {
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b !important;
+}
+
+.exec-main .exec-card-value {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
 }
 
 .exec-btn {
@@ -685,36 +847,38 @@
     <!-- Sidebar -->
     <nav class="exec-sidebar">
         <div class="exec-brand">
-            <span class="exec-brand-title">Executive Panel</span>
-            <span class="exec-brand-subtitle">Operational Overview</span>
-        </div>
-        
-        <!-- Global Station Switcher -->
-        <div style="padding: 12px 16px 8px 16px;">
-            <label style="display:block; font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:0.8px; margin-bottom:6px;">
-                Operating Station
-            </label>
-            <div style="position:relative;">
-                <select id="exec-global-station-select" style="width:100%; background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:7px 10px; font-size:12px; font-weight:600; outline:none; cursor:pointer;">
-                    <option value="">All Stations (Consolidated)</option>
-                </select>
+            <div class="exec-brand-badge">EP</div>
+            <div>
+                <span class="exec-brand-title">Executive Panel</span>
+                <span class="exec-brand-subtitle">Fuel station operations</span>
             </div>
         </div>
-        
+
+        <!-- Global Station Switcher -->
+        <div style="padding: 2px 14px 10px 14px;">
+            <select id="exec-global-station-select" style="width:100%; background:#1e293b; color:#f8fafc; border:1px solid #334155; border-radius:8px; padding:8px 10px; font-size:12.5px; font-weight:500; outline:none; cursor:pointer;">
+                <option value="">All Stations (Consolidated)</option>
+            </select>
+        </div>
+
         <div class="exec-nav">
-            <!-- CORE EXECUTIVE OVERVIEW -->
+            <!-- OVERVIEW -->
+            <div class="exec-nav-group-label" style="padding-top:4px;">Overview</div>
             <a class="exec-nav-item active" data-tab="tab-dashboard">
                 <span class="material-symbols-outlined">dashboard</span>
                 <span>Dashboard</span>
             </a>
             <a class="exec-nav-item" data-tab="tab-financials">
                 <span class="material-symbols-outlined">monitoring</span>
-                <span>Financials (P&L)</span>
+                <span>Financials (P&amp;L)</span>
             </a>
             <a class="exec-nav-item" data-tab="tab-balance-sheet">
                 <span class="material-symbols-outlined">balance</span>
                 <span>Balance Sheet</span>
             </a>
+
+            <!-- OPERATIONS -->
+            <div class="exec-nav-group-label">Operations</div>
             <a class="exec-nav-item" data-tab="tab-expenses">
                 <span class="material-symbols-outlined">receipt_long</span>
                 <span>Expenses</span>
@@ -725,163 +889,154 @@
             </a>
             <a class="exec-nav-item" data-tab="tab-volume-tracker">
                 <span class="material-symbols-outlined">stacked_bar_chart</span>
-                <span>Volumes & Variances</span>
+                <span>Volumes &amp; Variances</span>
             </a>
             <a class="exec-nav-item" data-tab="tab-shift-reports">
                 <span class="material-symbols-outlined">history_edu</span>
                 <span>Past Shift Reports</span>
             </a>
+            <a class="exec-nav-item" data-tab="tab-transfer-history">
+                <span class="material-symbols-outlined">swap_horiz</span>
+                <span>Transfer History</span>
+            </a>
 
-            <!-- SECTION: CASH & BANK ACCOUNTS (EMERALD THEME) -->
+            <!-- ACCOUNTS -->
+            <div class="exec-nav-group-label">Accounts</div>
+
+            <!-- Cash & Bank -->
             <div class="exec-nav-section-wrapper" id="sec-cash-accounts">
-                <div class="exec-nav-section-header" style="background:#ecfdf5; border-color:#a7f3d0; color:#065f46;" data-target="#exec-sidebar-cash-accounts">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-cash-accounts">
                     <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#059669;">account_balance</span>
-                        <span>Cash & Bank</span>
+                        <span class="material-symbols-outlined">account_balance</span>
+                        <span>Cash &amp; Bank</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span id="exec-badge-cash-count" style="font-size:10px; font-weight:700; background:#059669; color:#fff; padding:1px 6px; border-radius:10px;">0</span>
-                        <span class="material-symbols-outlined section-chevron" style="color:#059669;">expand_more</span>
+                        <span id="exec-badge-cash-count" class="exec-count-pill">0</span>
+                        <span class="material-symbols-outlined section-chevron">expand_more</span>
                     </div>
                 </div>
-                <div id="exec-sidebar-cash-accounts" class="exec-nav-section-body">
+                <div id="exec-sidebar-cash-accounts" class="exec-nav-section-body collapsed">
                     <!-- Dynamically populated per station -->
                 </div>
             </div>
 
-            <!-- SECTION: HOLDING ACCOUNTS (SKY / BLUE THEME) -->
-            <div class="exec-nav-section-wrapper" id="sec-holding-accounts">
-                <div class="exec-nav-section-header" style="background:#f0f9ff; border-color:#bae6fd; color:#0369a1;" data-target="#exec-sidebar-holding-accounts">
-                    <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#0284c7;">credit_card</span>
-                        <span>Holding Accounts</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        <span id="exec-badge-holding-count" style="font-size:10px; font-weight:700; background:#0284c7; color:#fff; padding:1px 6px; border-radius:10px;">0</span>
-                        <span class="material-symbols-outlined section-chevron" style="color:#0284c7;">expand_more</span>
-                    </div>
-                </div>
-                <div id="exec-sidebar-holding-accounts" class="exec-nav-section-body">
-                    <!-- Dynamically populated per station -->
-                </div>
-            </div>
-
-            <!-- SECTION: M-PESA TILLS (LIVE) (TEAL / MPESA GREEN THEME) -->
+            <!-- M-Pesa Tills -->
             <div class="exec-nav-section-wrapper" id="sec-mpesa-tills">
-                <div class="exec-nav-section-header" style="background:#f0fdf4; border-color:#86efac; color:#14532d;" data-target="#exec-sidebar-mpesa-tills">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-mpesa-tills">
                     <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#16a34a;">phone_android</span>
+                        <span class="material-symbols-outlined">phone_android</span>
                         <span>M-Pesa Tills</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span id="exec-badge-mpesa-count" style="font-size:10px; font-weight:700; background:#16a34a; color:#fff; padding:1px 6px; border-radius:10px;">0</span>
-                        <span class="material-symbols-outlined section-chevron" style="color:#16a34a;">expand_more</span>
+                        <span id="exec-badge-mpesa-count" class="exec-count-pill">0</span>
+                        <span class="material-symbols-outlined section-chevron">expand_more</span>
                     </div>
                 </div>
-                <div id="exec-sidebar-mpesa-tills" class="exec-nav-section-body">
-                    <!-- Dynamically populated per station (each till separately with live balance) -->
-                </div>
-            </div>
-
-            <!-- SECTION: SUPPLIER ACCOUNTS (AMBER THEME) -->
-            <div class="exec-nav-section-wrapper" id="sec-supplier-accounts">
-                <div class="exec-nav-section-header" style="background:#fffbeb; border-color:#fde68a; color:#92400e;" data-target="#exec-sidebar-supplier-accounts">
-                    <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#d97706;">local_shipping</span>
-                        <span>Suppliers</span>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        <span id="exec-badge-supp-count" style="font-size:10px; font-weight:700; background:#d97706; color:#fff; padding:1px 6px; border-radius:10px;">0</span>
-                        <span class="material-symbols-outlined section-chevron" style="color:#d97706;">expand_more</span>
-                    </div>
-                </div>
-                <div id="exec-sidebar-supplier-accounts" class="exec-nav-section-body">
+                <div id="exec-sidebar-mpesa-tills" class="exec-nav-section-body collapsed">
                     <!-- Dynamically populated per station -->
                 </div>
             </div>
 
-            <!-- SECTION: RECONCILIATIONS (PURPLE / VIOLET THEME) -->
-            <div class="exec-nav-section-wrapper" id="sec-reconciliations">
-                <div class="exec-nav-section-header collapsed" style="background:#f5f3ff; border-color:#ddd6fe; color:#5b21b6;" data-target="#exec-sidebar-reconciliations">
+            <!-- Suppliers -->
+            <div class="exec-nav-section-wrapper" id="sec-supplier-accounts">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-supplier-accounts">
                     <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#7c3aed;">fact_check</span>
+                        <span class="material-symbols-outlined">local_shipping</span>
+                        <span>Suppliers</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span id="exec-badge-supp-count" class="exec-count-pill">0</span>
+                        <span class="material-symbols-outlined section-chevron">expand_more</span>
+                    </div>
+                </div>
+                <div id="exec-sidebar-supplier-accounts" class="exec-nav-section-body collapsed">
+                    <!-- Dynamically populated per station -->
+                </div>
+            </div>
+
+            <!-- Holding Accounts -->
+            <div class="exec-nav-section-wrapper" id="sec-holding-accounts">
+                <div class="exec-nav-section-header" data-target="#exec-sidebar-holding-accounts">
+                    <div class="section-left">
+                        <span class="material-symbols-outlined">account_balance_wallet</span>
+                        <span>Holding Accounts</span>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:6px;">
+                        <span id="exec-badge-holding-count" class="exec-count-pill">4</span>
+                        <span class="material-symbols-outlined section-chevron">expand_more</span>
+                    </div>
+                </div>
+                <div id="exec-sidebar-holding-accounts" class="exec-nav-section-body">
+                    <!-- Dynamically populated with the 4 unified Holding Account clearing workspaces -->
+                </div>
+            </div>
+
+            <!-- Reconciliations -->
+            <div class="exec-nav-section-wrapper" id="sec-reconciliations">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-reconciliations">
+                    <div class="section-left">
+                        <span class="material-symbols-outlined">fact_check</span>
                         <span>Reconciliations</span>
                     </div>
                     <div style="display:flex; align-items:center; gap:6px;">
-                        <span id="exec-badge-recon-count" style="font-size:10px; font-weight:700; background:#7c3aed; color:#fff; padding:1px 6px; border-radius:10px;">6</span>
-                        <span class="material-symbols-outlined section-chevron" style="color:#7c3aed;">expand_more</span>
+                        <span id="exec-badge-recon-count" class="exec-count-pill">2</span>
+                        <span class="material-symbols-outlined section-chevron">expand_more</span>
                     </div>
                 </div>
                 <div id="exec-sidebar-reconciliations" class="exec-nav-section-body collapsed">
                     <a class="exec-nav-item" data-tab="tab-volume-tracker">
-                        <span class="material-symbols-outlined" style="font-size:18px;">stacked_bar_chart</span>
-                        <span>Volumes & Variances Tracker</span>
-                    </a>
-                    <a class="exec-nav-item" data-tab="tab-purchases-reconciliation">
-                        <span class="material-symbols-outlined" style="font-size:18px;">local_gas_station</span>
-                        <span>Purchases Recon</span>
-                    </a>
-                    <a class="exec-nav-item" data-tab="tab-reconciliations">
-                        <span class="material-symbols-outlined" style="font-size:18px;">price_check</span>
-                        <span>Customer Payments Recon</span>
+                        <span class="material-symbols-outlined">stacked_bar_chart</span>
+                        <span>Volumes &amp; Variances</span>
                     </a>
                     <a class="exec-nav-item" data-tab="tab-mpesa-reconciliation">
-                        <span class="material-symbols-outlined" style="font-size:18px;">phone_android</span>
+                        <span class="material-symbols-outlined">phone_android</span>
                         <span>M-Pesa Reconciliation</span>
-                    </a>
-                    <a class="exec-nav-item" data-tab="tab-topups">
-                        <span class="material-symbols-outlined" style="font-size:18px;">payments</span>
-                        <span>Top Ups Holding</span>
-                    </a>
-                    <a class="exec-nav-item" data-tab="tab-cards-holding">
-                        <span class="material-symbols-outlined" style="font-size:18px;">credit_card</span>
-                        <span>Cards Holding</span>
                     </a>
                 </div>
             </div>
 
-            <!-- SECTION: DEBTORS MANAGEMENT (INDIGO THEME) -->
+            <!-- Debtors -->
             <div class="exec-nav-section-wrapper" id="sec-debtors">
-                <div class="exec-nav-section-header collapsed" style="background:#eef2ff; border-color:#c7d2fe; color:#3730a3;" data-target="#exec-sidebar-debtors">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-debtors">
                     <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#4f46e5;">groups</span>
+                        <span class="material-symbols-outlined">groups</span>
                         <span>Debtors</span>
                     </div>
-                    <span class="material-symbols-outlined section-chevron" style="color:#4f46e5;">expand_more</span>
+                    <span class="material-symbols-outlined section-chevron">expand_more</span>
                 </div>
                 <div id="exec-sidebar-debtors" class="exec-nav-section-body collapsed">
                     <a class="exec-nav-item" data-tab="tab-customers" data-debtors-view="balances">
-                        <span class="material-symbols-outlined" style="font-size:18px;">account_balance_wallet</span>
+                        <span class="material-symbols-outlined">account_balance_wallet</span>
                         <span>Debtors Balances</span>
                     </a>
                     <a class="exec-nav-item" data-tab="tab-customers" data-debtors-view="statement">
-                        <span class="material-symbols-outlined" style="font-size:18px;">receipt_long</span>
+                        <span class="material-symbols-outlined">receipt_long</span>
                         <span>Debtors Statement</span>
                     </a>
                     <a class="exec-nav-item" data-tab="tab-customers" data-debtors-view="aging">
-                        <span class="material-symbols-outlined" style="font-size:18px;">schedule</span>
+                        <span class="material-symbols-outlined">schedule</span>
                         <span>Aging Analysis</span>
                     </a>
                 </div>
             </div>
 
-            <!-- SECTION: STAFF & HR (ROSE THEME) -->
+            <!-- Staff & CSAs -->
             <div class="exec-nav-section-wrapper" id="sec-staff">
-                <div class="exec-nav-section-header collapsed" style="background:#fff1f2; border-color:#fecdd3; color:#9f1239;" data-target="#exec-sidebar-staff">
+                <div class="exec-nav-section-header collapsed" data-target="#exec-sidebar-staff">
                     <div class="section-left">
-                        <span class="material-symbols-outlined" style="font-size:18px; color:#e11d48;">badge</span>
-                        <span>Staff & CSAs</span>
+                        <span class="material-symbols-outlined">badge</span>
+                        <span>Staff &amp; CSAs</span>
                     </div>
-                    <span class="material-symbols-outlined section-chevron" style="color:#e11d48;">expand_more</span>
+                    <span class="material-symbols-outlined section-chevron">expand_more</span>
                 </div>
                 <div id="exec-sidebar-staff" class="exec-nav-section-body collapsed">
                     <a class="exec-nav-item" data-tab="tab-shorts-report">
-                        <span class="material-symbols-outlined" style="font-size:18px;">description</span>
+                        <span class="material-symbols-outlined">description</span>
                         <span>Shorts Report</span>
                     </a>
                     <a class="exec-nav-item" data-tab="tab-hr">
-                        <span class="material-symbols-outlined" style="font-size:18px;">people</span>
-                        <span>HR & Attendance</span>
+                        <span class="material-symbols-outlined">people</span>
+                        <span>HR &amp; Attendance</span>
                     </a>
                 </div>
             </div>
@@ -1484,125 +1639,64 @@
     <!-- ========================================== -->
     <!-- TAB: BALANCE SHEET (FINANCIAL POSITION)    -->
     <!-- ========================================== -->
-    <main class="exec-main" id="tab-balance-sheet" style="display:none;">
+    <main class="exec-main" id="tab-balance-sheet" style="display:none; gap: 14px; padding: 20px 24px;">
         <!-- Top Financial Report Switcher (P&L vs Balance Sheet) -->
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px; flex-wrap: wrap; gap: 10px;">
             <div style="display: flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 3px;">
-                <button type="button" class="btn btn-xs exec-fin-top-switch" data-target-tab="tab-financials" style="padding: 6px 16px; font-weight: 600; font-size: 13px; border-radius: 6px; border: none; background: transparent; color: #64748b; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                    <span class="material-symbols-outlined" style="font-size: 16px;">payments</span> Profit & Loss Statement
+                <button type="button" class="btn btn-xs exec-fin-top-switch" data-target-tab="tab-financials" style="padding: 5px 14px; font-weight: 600; font-size: 12px; border-radius: 6px; border: none; background: transparent; color: #64748b; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 15px;">payments</span> Profit & Loss Statement
                 </button>
-                <button type="button" class="btn btn-xs exec-fin-top-switch active" data-target-tab="tab-balance-sheet" style="padding: 6px 16px; font-weight: 700; font-size: 13px; border-radius: 6px; border: none; background: #fff; color: #0284c7; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                    <span class="material-symbols-outlined" style="font-size: 16px;">balance</span> Balance Sheet Statement
+                <button type="button" class="btn btn-xs exec-fin-top-switch active" data-target-tab="tab-balance-sheet" style="padding: 5px 14px; font-weight: 700; font-size: 12px; border-radius: 6px; border: none; background: #fff; color: #0284c7; box-shadow: 0 1px 3px rgba(0,0,0,0.08); cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                    <span class="material-symbols-outlined" style="font-size: 15px;">balance</span> Balance Sheet Statement
                 </button>
             </div>
             
-            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
-                <div style="display: flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 3px;" id="exec-bs-station-tabs">
-                    <button type="button" class="exec-bs-station-btn active" data-station="" style="padding: 5px 14px; font-size: 12px; font-weight: 700; border: none; border-radius: 6px; background: #fff; color: #0284c7; box-shadow: 0 1px 2px rgba(0,0,0,0.06); cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                        <span class="material-symbols-outlined" style="font-size: 14px;">domain</span> All Consolidated
-                    </button>
-                    <button type="button" class="exec-bs-station-btn" data-station="RUBIS POA PLACE" style="padding: 5px 14px; font-size: 12px; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #64748b; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                        <span class="material-symbols-outlined" style="font-size: 14px;">local_gas_station</span> Rubis Poa Place
-                    </button>
-                    <button type="button" class="exec-bs-station-btn" data-station="Galana Annex" style="padding: 5px 14px; font-size: 12px; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #64748b; cursor: pointer; display: flex; align-items: center; gap: 4px;">
-                        <span class="material-symbols-outlined" style="font-size: 14px;">ev_station</span> Galana Annex
-                    </button>
-                </div>
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span style="display: inline-flex; align-items: center; gap: 5px; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                    <span class="material-symbols-outlined" style="font-size: 14px;">domain</span> Company-Wide Consolidated (Matches ERPNext)
+                </span>
                 <div style="font-size: 12px; color: #64748b;">
-                    Status: <strong style="color: #0f172a;" id="exec-bs-company-name">KILIBET INVESTMENT LTD</strong> • <span id="exec-bs-station-badge" style="font-weight: 700; color: #0284c7;">Consolidated</span>
+                    <strong style="color: #0f172a;" id="exec-bs-company-name">KILIBET INVESTMENT LTD</strong> • <span id="exec-bs-station-badge" style="font-weight: 700; color: #0284c7;">Consolidated</span>
                 </div>
             </div>
         </div>
 
-        <div class="exec-header">
+        <div class="exec-header" style="align-items: center; flex-wrap: wrap; gap: 10px;">
             <div>
                 <div style="display: flex; align-items: center; gap: 8px;">
-                    <span class="material-symbols-outlined" style="color: #0284c7; font-size: 26px;">account_balance</span>
-                    <h1 class="exec-header-title">Balance Sheet Statement</h1>
+                    <span class="material-symbols-outlined" style="color: #0284c7; font-size: 22px;">account_balance</span>
+                    <h1 class="exec-header-title" style="font-size: 22px;">Balance Sheet Statement</h1>
                 </div>
-                <p class="exec-header-subtitle" id="exec-bs-subtitle">Statement of Financial Position: Assets, Liabilities, and Equity as of selected date.</p>
+                <p class="exec-header-subtitle" id="exec-bs-subtitle" style="font-size: 12px; margin-top: 2px;">Statement of Financial Position: Assets, Liabilities, and Equity as of selected date.</p>
             </div>
             
-            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
-                <div style="display: flex; gap: 6px; align-items: center;">
+            <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                <div style="display: flex; gap: 5px; align-items: center;">
                     <span style="font-size: 12px; color: #64748b; font-weight: 600;">As of:</span>
-                    <input type="date" id="exec-bs-as-on" class="form-control input-sm" style="height: 32px; font-size: 12px; width: 140px; border-radius: 6px;">
-                    <button type="button" id="btn-exec-bs-apply" class="btn btn-sm btn-primary" style="height: 32px; padding: 0 14px; font-weight: 600; font-size: 12px; border-radius: 6px; background: #0284c7; color: #fff; border: none; cursor: pointer;">Apply</button>
+                    <input type="date" id="exec-bs-as-on" class="form-control input-sm" style="height: 30px; font-size: 12px; width: 135px; border-radius: 6px;">
+                    <button type="button" id="btn-exec-bs-apply" class="btn btn-sm btn-primary" style="height: 30px; padding: 0 12px; font-weight: 600; font-size: 12px; border-radius: 6px; background: #0284c7; color: #fff; border: none; cursor: pointer;">Apply</button>
                 </div>
-                <button type="button" id="btn-exec-bs-print" class="btn btn-sm btn-secondary" style="height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
-                    <span class="material-symbols-outlined" style="font-size: 16px; color: #0284c7;">print</span> Print Balance Sheet
+                <button type="button" id="btn-exec-bs-print" class="btn btn-sm btn-secondary" style="height: 30px; padding: 0 10px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                    <span class="material-symbols-outlined" style="font-size: 15px; color: #0284c7;">print</span> Print
                 </button>
-                <button type="button" id="btn-exec-bs-export" class="btn btn-sm btn-secondary" style="height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
-                    <span class="material-symbols-outlined" style="font-size: 16px;">download</span> Export CSV
+                <button type="button" id="btn-exec-bs-export" class="btn btn-sm btn-secondary" style="height: 30px; padding: 0 10px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                    <span class="material-symbols-outlined" style="font-size: 15px;">download</span> Export CSV
                 </button>
             </div>
         </div>
 
         <!-- Date Presets -->
-        <div style="display: flex; gap: 6px; align-items: center; margin-top: -12px;">
-            <span style="font-size: 12px; color: #64748b; font-weight: 600;">Presets:</span>
-            <button type="button" class="btn btn-xs exec-bs-preset active" data-preset="today" style="font-size: 11px; padding: 3px 12px; border-radius: 14px; border: 1px solid #cbd5e1; background: #e0e7ff; color: #3730a3; font-weight: 700; cursor: pointer;">Today</button>
-            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="month_end" style="font-size: 11px; padding: 3px 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">This Month End</button>
-            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="last_month_end" style="font-size: 11px; padding: 3px 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Month End</button>
-            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="quarter_end" style="font-size: 11px; padding: 3px 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Quarter End</button>
-            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="year_end" style="font-size: 11px; padding: 3px 12px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Year End</button>
-        </div>
-
-        <!-- 5 KPI Summary Cards -->
-        <div class="exec-metrics-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));">
-            <!-- 1. Total Assets -->
-            <div class="exec-card" style="border-left: 4px solid #10b981;">
-                <div class="exec-card-header">
-                    <span class="exec-card-title">Total Assets</span>
-                    <span class="material-symbols-outlined" style="color: #059669; font-size: 20px;">account_balance_wallet</span>
-                </div>
-                <div class="exec-card-value" id="exec-bs-kpi-assets" style="font-size: 20px; font-family: monospace; color: #047857; font-weight: 800;">KES 0.00</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="exec-bs-kpi-current-assets">Current: KES 0.00</div>
-            </div>
-
-            <!-- 2. Total Liabilities -->
-            <div class="exec-card" style="border-left: 4px solid #f59e0b;">
-                <div class="exec-card-header">
-                    <span class="exec-card-title">Total Liabilities</span>
-                    <span class="material-symbols-outlined" style="color: #d97706; font-size: 20px;">receipt_long</span>
-                </div>
-                <div class="exec-card-value" id="exec-bs-kpi-liabilities" style="font-size: 20px; font-family: monospace; color: #b45309; font-weight: 800;">KES 0.00</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 4px;" id="exec-bs-kpi-current-liabilities">Current: KES 0.00</div>
-            </div>
-
-            <!-- 3. Working Capital -->
-            <div class="exec-card" style="border-left: 4px solid #0284c7;">
-                <div class="exec-card-header">
-                    <span class="exec-card-title">Working Capital</span>
-                    <span class="material-symbols-outlined" style="color: #0284c7; font-size: 20px;">swap_vert</span>
-                </div>
-                <div class="exec-card-value" id="exec-bs-kpi-working-capital" style="font-size: 20px; font-family: monospace; font-weight: 800;">KES 0.00</div>
-                <div style="font-size: 11px; color: #0284c7; margin-top: 4px;">Current Assets - Liabilities</div>
-            </div>
-
-            <!-- 4. Current Ratio -->
-            <div class="exec-card" style="border-left: 4px solid #6366f1;">
-                <div class="exec-card-header">
-                    <span class="exec-card-title">Current Ratio</span>
-                    <span class="material-symbols-outlined" style="color: #6366f1; font-size: 20px;">analytics</span>
-                </div>
-                <div class="exec-card-value" id="exec-bs-kpi-current-ratio" style="font-size: 20px; font-family: monospace; font-weight: 800; color: #4338ca;">0.00x</div>
-                <div style="font-size: 11px; color: #6366f1; margin-top: 4px;">Liquidity Coverage Health</div>
-            </div>
-
-            <!-- 5. Total Equity & Period Profit -->
-            <div class="exec-card" style="border-left: 4px solid #10b981; background: #fafafa;">
-                <div class="exec-card-header">
-                    <span class="exec-card-title">Equity & Retained Earnings</span>
-                    <span class="material-symbols-outlined" style="color: #059669; font-size: 20px;">savings</span>
-                </div>
-                <div class="exec-card-value" id="exec-bs-kpi-equity" style="font-size: 20px; font-family: monospace; font-weight: 800; color: #0f172a;">KES 0.00</div>
-                <div style="font-size: 11px; font-weight: 700; color: #059669; margin-top: 4px;" id="exec-bs-balance-badge">✓ Equation Balanced</div>
-            </div>
+        <div style="display: flex; gap: 6px; align-items: center; margin-top: -6px; flex-wrap: wrap;">
+            <span style="font-size: 11px; color: #64748b; font-weight: 600;">Presets:</span>
+            <button type="button" class="btn btn-xs exec-bs-preset active" data-preset="today" style="font-size: 11px; padding: 2px 10px; border-radius: 14px; border: 1px solid #cbd5e1; background: #e0e7ff; color: #3730a3; font-weight: 700; cursor: pointer;">Today</button>
+            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="month_end" style="font-size: 11px; padding: 2px 10px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">This Month End</button>
+            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="last_month_end" style="font-size: 11px; padding: 2px 10px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Month End</button>
+            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="quarter_end" style="font-size: 11px; padding: 2px 10px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Quarter End</button>
+            <button type="button" class="btn btn-xs exec-bs-preset" data-preset="year_end" style="font-size: 11px; padding: 2px 10px; border-radius: 14px; border: 1px solid #e2e8f0; background: #fff; color: #64748b; font-weight: 600; cursor: pointer;">Last Year End</button>
         </div>
 
         <!-- View Switcher (Statement View vs Liquidity & Structure Breakdown) -->
-        <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <div style="margin-top: 2px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
             <div style="display: flex; background: #e2e8f0; padding: 3px; border-radius: 8px; gap: 2px;" id="exec-bs-view-switcher">
                 <button class="exec-preset-btn active" data-view="statement" style="display: flex; align-items: center; gap: 4px;">
                     <span class="material-symbols-outlined" style="font-size: 14px;">description</span> Statement of Financial Position
@@ -1612,19 +1706,19 @@
                 </button>
             </div>
             <div style="font-size: 12px; color: #64748b;">
-                Accounting Rule: <strong>Assets = Liabilities + Equity</strong>
+                Tip: Click any account row (e.g. Debtors, Stock In Hand, Creditors) to view <strong>Rubis Poa Place</strong> vs <strong>Galana Annex</strong> breakdown • Accounting Rule: <strong>Assets = Liabilities + Equity</strong>
             </div>
         </div>
 
         <!-- Statement View Container -->
-        <div id="exec-bs-statement-view" style="margin-top: 14px;">
-            <div class="exec-chart-area" style="padding: 24px; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div id="exec-bs-statement-view" style="margin-top: 6px;">
+            <div class="exec-chart-area" style="padding: 20px 24px; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
                 <!-- Formal Company Statement Header -->
-                <div style="border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;">
+                <div style="border-bottom: 2px solid #0f172a; padding-bottom: 14px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px;">
                     <div>
                         <div style="font-size: 11px; font-weight: 700; color: #0284c7; text-transform: uppercase; letter-spacing: 1px;">Station Operations</div>
-                        <h2 style="margin: 2px 0 0 0; font-size: 22px; font-weight: 800; color: #0f172a;">KILIBET INVESTMENT LTD</h2>
-                        <div style="font-size: 14px; font-weight: 600; color: #475569; margin-top: 2px;">Statement of Financial Position (Balance Sheet)</div>
+                        <h2 style="margin: 2px 0 0 0; font-size: 20px; font-weight: 800; color: #0f172a;">KILIBET INVESTMENT LTD</h2>
+                        <div style="font-size: 13px; font-weight: 600; color: #475569; margin-top: 2px;">Statement of Financial Position (Balance Sheet)</div>
                     </div>
                     <div style="text-align: right;">
                         <div style="font-size: 13px; font-weight: 700; color: #1e293b;" id="exec-bs-statement-date">As of Today</div>
@@ -1640,7 +1734,7 @@
         </div>
 
         <!-- Breakdown View Container (Visual cards) -->
-        <div id="exec-bs-breakdown-view" style="display:none; margin-top: 14px;">
+        <div id="exec-bs-breakdown-view" style="display:none; margin-top: 6px;">
             <div class="exec-charts-grid" style="grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px;">
                 <!-- Assets Structure Card -->
                 <div class="exec-chart-area" style="padding: 20px;">
@@ -1676,6 +1770,59 @@
                     <div id="exec-bs-solvency-metrics" style="display: flex; flex-direction: column; gap: 12px;">
                     </div>
                 </div>
+            </div>
+        </div>
+
+        <!-- 5 Compact Horizontal KPI Summary Cards at the Bottom -->
+        <div class="exec-bs-kpi-strip" style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 6px;">
+            <!-- 1. Total Assets -->
+            <div class="exec-card" style="border-left: 4px solid #10b981; padding: 12px 14px;">
+                <div class="exec-card-header" style="margin-bottom: 6px; align-items: center;">
+                    <span class="exec-card-title" style="font-size: 10px;">Total Assets</span>
+                    <span class="material-symbols-outlined" style="color: #059669; font-size: 17px;">account_balance_wallet</span>
+                </div>
+                <div class="exec-card-value" id="exec-bs-kpi-assets" style="font-size: 16px; font-family: monospace; color: #047857; font-weight: 800;">KES 0.00</div>
+                <div style="font-size: 10.5px; color: #64748b; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="exec-bs-kpi-current-assets">Current: KES 0.00</div>
+            </div>
+
+            <!-- 2. Total Liabilities -->
+            <div class="exec-card" style="border-left: 4px solid #f59e0b; padding: 12px 14px;">
+                <div class="exec-card-header" style="margin-bottom: 6px; align-items: center;">
+                    <span class="exec-card-title" style="font-size: 10px;">Total Liabilities</span>
+                    <span class="material-symbols-outlined" style="color: #d97706; font-size: 17px;">receipt_long</span>
+                </div>
+                <div class="exec-card-value" id="exec-bs-kpi-liabilities" style="font-size: 16px; font-family: monospace; color: #b45309; font-weight: 800;">KES 0.00</div>
+                <div style="font-size: 10.5px; color: #64748b; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="exec-bs-kpi-current-liabilities">Current: KES 0.00</div>
+            </div>
+
+            <!-- 3. Working Capital -->
+            <div class="exec-card" style="border-left: 4px solid #0284c7; padding: 12px 14px;">
+                <div class="exec-card-header" style="margin-bottom: 6px; align-items: center;">
+                    <span class="exec-card-title" style="font-size: 10px;">Working Capital</span>
+                    <span class="material-symbols-outlined" style="color: #0284c7; font-size: 17px;">swap_vert</span>
+                </div>
+                <div class="exec-card-value" id="exec-bs-kpi-working-capital" style="font-size: 16px; font-family: monospace; font-weight: 800;">KES 0.00</div>
+                <div style="font-size: 10.5px; color: #0284c7; margin-top: 3px;">Current Assets - Liabilities</div>
+            </div>
+
+            <!-- 4. Current Ratio -->
+            <div class="exec-card" style="border-left: 4px solid #6366f1; padding: 12px 14px;">
+                <div class="exec-card-header" style="margin-bottom: 6px; align-items: center;">
+                    <span class="exec-card-title" style="font-size: 10px;">Current Ratio</span>
+                    <span class="material-symbols-outlined" style="color: #6366f1; font-size: 17px;">analytics</span>
+                </div>
+                <div class="exec-card-value" id="exec-bs-kpi-current-ratio" style="font-size: 16px; font-family: monospace; font-weight: 800; color: #4338ca;">0.00x</div>
+                <div style="font-size: 10.5px; color: #6366f1; margin-top: 3px;">Liquidity Coverage Health</div>
+            </div>
+
+            <!-- 5. Total Equity & Period Profit -->
+            <div class="exec-card" style="border-left: 4px solid #10b981; background: #fafafa; padding: 12px 14px;">
+                <div class="exec-card-header" style="margin-bottom: 6px; align-items: center;">
+                    <span class="exec-card-title" style="font-size: 10px;">Equity & Provisional P/L</span>
+                    <span class="material-symbols-outlined" style="color: #059669; font-size: 17px;">savings</span>
+                </div>
+                <div class="exec-card-value" id="exec-bs-kpi-equity" style="font-size: 16px; font-family: monospace; font-weight: 800; color: #0f172a;">KES 0.00</div>
+                <div style="font-size: 10.5px; font-weight: 700; color: #059669; margin-top: 3px;" id="exec-bs-balance-badge">✓ Equation Balanced</div>
             </div>
         </div>
     </main>
@@ -2424,6 +2571,9 @@
                 <p class="exec-header-subtitle">All station cards saved in the SPA awaiting verification and posting to supplier accounts.</p>
             </div>
             <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                <button id="btn-cards-post-credit-memo" class="exec-btn-primary" style="background: #15803d; border: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: 8px; box-shadow: 0 2px 4px rgba(21,128,61,0.25); cursor: pointer;" title="Transfer exact daily Supplier Credit Memo lump sum from Card Holding Account to Supplier Account">
+                    <span class="material-symbols-outlined" style="font-size: 18px;">receipt_long</span> Post Supplier Credit Memo
+                </button>
                 <button id="btn-cards-post-bulk" class="exec-btn-primary" style="background: #0284c7; border: none; display: flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 13px; font-weight: 700; border-radius: 8px; box-shadow: 0 2px 4px rgba(2,132,199,0.25);" disabled>
                     <span class="material-symbols-outlined" style="font-size: 18px;">post_add</span> Post to Supplier Account
                 </button>
@@ -2550,8 +2700,11 @@
                     </div>
                     <span id="cards-match-feedback" style="font-size: 11px; font-weight: 700; color: #15803d; display: none;"></span>
                 </div>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                    <button id="btn-cards-post-selected" class="btn btn-sm" style="background: #15803d; color: #fff; font-weight: 700; padding: 6px 14px; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; gap: 5px;">
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                    <button id="btn-cards-verify-selected" class="btn btn-sm" style="background: #059669; color: #fff; font-weight: 700; padding: 6px 14px; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; gap: 5px;" title="Mark selected cards as verified against Cards Portal (no GL entry)">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">verified</span> Verify Selected (Portal)
+                    </button>
+                    <button id="btn-cards-post-selected" class="btn btn-sm" style="background: #0284c7; color: #fff; font-weight: 700; padding: 6px 14px; border-radius: 6px; border: none; cursor: pointer; display: flex; align-items: center; gap: 5px;">
                         <span class="material-symbols-outlined" style="font-size: 16px;">payments</span> Post Selected to Supplier Account
                     </button>
                     <button id="btn-cards-quick-clear" class="btn btn-sm btn-secondary" style="padding: 6px 12px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; cursor: pointer;">
@@ -3068,6 +3221,15 @@
                                     <option value="">Select Customer...</option>
                                 </select>
                             </div>
+                            <!-- Station Filter -->
+                            <div style="display: flex; align-items: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 6px;" id="stmt-station-filter-container">
+                                <span style="font-size: 0.72rem; font-weight: 600; color: #64748b; margin-right: 4px;">⛽ Station:</span>
+                                <select id="stmt-station-select" class="spa-input" style="padding: 2px 4px; font-size: 0.8rem; border: none; background: transparent; height: 26px; width: 140px; font-weight: 600;">
+                                    <option value="">All Stations</option>
+                                    <option value="RUBIS POA PLACE">Rubis Poa Place</option>
+                                    <option value="Galana Annex">Galana Annex</option>
+                                </select>
+                            </div>
                             <!-- Vehicle Filter -->
                             <div style="display: flex; align-items: center; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 6px;" id="stmt-vehicle-filter-container">
                                 <span style="font-size: 0.72rem; font-weight: 600; color: #64748b; margin-right: 4px;">🚗 Vehicle:</span>
@@ -3176,6 +3338,7 @@
                         <thead>
                             <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; font-size: 0.72rem; text-transform: uppercase; color: #475569; letter-spacing: 0.03em;">
                                 <th style="padding: 6px 8px; width: 80px; position: sticky; top: 0; background: #f8fafc; z-index: 5;">Date</th>
+                                <th style="padding: 6px 8px; width: 85px; position: sticky; top: 0; background: #f8fafc; z-index: 5;">Station</th>
                                 <th style="padding: 6px 8px; width: 90px; position: sticky; top: 0; background: #f8fafc; z-index: 5;">Voucher Type</th>
                                 <th style="padding: 6px 8px; width: 95px; position: sticky; top: 0; background: #f8fafc; z-index: 5;">Reference #</th>
                                 <th style="padding: 6px 8px; width: 110px; position: sticky; top: 0; background: #f8fafc; z-index: 5;">Vehicle Plate</th>
@@ -3188,12 +3351,13 @@
                         </thead>
                         <tbody id="debtors-statement-body">
                             <tr>
-                                <td colspan="9" class="text-center py-8 text-gray-500" style="font-size: 0.82rem; text-align: center; padding: 2rem; color: #64748b;">Please select a customer and date range above to load statement.</td>
+                                <td colspan="10" class="text-center py-8 text-gray-500" style="font-size: 0.82rem; text-align: center; padding: 2rem; color: #64748b;">Please select a customer and date range above to load statement.</td>
                             </tr>
                         </tbody>
                         <tfoot id="debtors-statement-foot" style="display: none;">
                             <tr style="background: #eef2ff; font-weight: 800; border-top: 2px solid #cbd5e1;">
                                 <td id="stmt-foot-date" style="padding: 6px 8px; color: #1e1b4b; white-space: nowrap; font-size: 0.75rem; vertical-align: middle;">--</td>
+                                <td id="stmt-foot-station" style="padding: 6px 8px; vertical-align: middle; font-size: 0.72rem; color: #0369a1; font-weight: 700;">All</td>
                                 <td style="padding: 6px 8px; vertical-align: middle;">
                                     <span style="background: #3730a3; color: #ffffff; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; border-radius: 3px; text-transform: uppercase;">CLOSING C/F</span>
                                 </td>
@@ -3794,6 +3958,9 @@
                 <button type="button" id="btn-exec-ca-export" class="btn btn-sm btn-secondary" style="height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
                     <span class="material-symbols-outlined" style="font-size: 16px;">download</span> Export CSV
                 </button>
+                <button type="button" id="btn-exec-open-transfer-history" class="btn btn-sm" style="height: 32px; padding: 0 12px; font-weight: 700; font-size: 12px; border-radius: 6px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">history</span> Transfer History
+                </button>
                 <button type="button" id="btn-exec-transfer-supplier" class="btn btn-sm" style="height: 32px; padding: 0 14px; font-weight: 700; font-size: 12px; border-radius: 6px; background: #059669; color: #fff; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 4px rgba(5,150,105,0.25);">
                     <span class="material-symbols-outlined" style="font-size: 16px;">sync_alt</span> Record Transfer / Payment
                 </button>
@@ -3889,10 +4056,11 @@
                             <th style="text-align: right; width: 130px; color: #16a34a; padding: 7px 10px;">Inflow (Debit)</th>
                             <th style="text-align: right; width: 130px; color: #dc2626; padding: 7px 10px;">Outflow (Credit)</th>
                             <th style="text-align: right; width: 140px; font-weight: 800; padding: 7px 10px;">Balance</th>
+                            <th style="text-align: center; width: 88px; padding: 7px 8px;">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="exec-ca-table-body">
-                        <tr><td colspan="7" style="text-align: center; padding: 25px; color: #94a3b8;">Loading cash account ledger...</td></tr>
+                        <tr><td colspan="8" style="text-align: center; padding: 25px; color: #94a3b8;">Loading cash account ledger...</td></tr>
                     </tbody>
                     <tfoot style="background: #f8fafc; font-weight: 700; border-top: 2px solid #cbd5e1;">
                         <tr>
@@ -3900,8 +4068,92 @@
                             <td style="text-align: right; font-family: monospace; color: #16a34a; padding: 7px 10px;" id="exec-ca-foot-inflows">KES 0.00</td>
                             <td style="text-align: right; font-family: monospace; color: #dc2626; padding: 7px 10px;" id="exec-ca-foot-outflows">KES 0.00</td>
                             <td style="text-align: right; font-family: monospace; font-weight: 800; color: #0f172a; padding: 7px 10px;" id="exec-ca-foot-closing">KES 0.00</td>
+                            <td></td>
                         </tr>
                     </tfoot>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- TAB: TRANSFER & POSTING HISTORY            -->
+    <!-- ========================================== -->
+    <main class="exec-main" id="tab-transfer-history" style="display:none;">
+        <div class="exec-header">
+            <div>
+                <h1 class="exec-header-title">Account Transfers & Posting History</h1>
+                <p class="exec-header-subtitle">Complete audit trail of funds transferred or posted between accounts, with instant Edit and Delete controls.</p>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <input type="date" id="exec-th-from" class="form-control input-sm" style="height: 32px; font-size: 12px; width: 130px; border-radius: 6px;">
+                <span style="color: #94a3b8; font-size: 12px;">to</span>
+                <input type="date" id="exec-th-to" class="form-control input-sm" style="height: 32px; font-size: 12px; width: 130px; border-radius: 6px;">
+                <button type="button" id="btn-exec-th-apply" class="btn btn-sm btn-primary" style="height: 32px; padding: 0 14px; font-weight: 600; font-size: 12px; border-radius: 6px; background: #2563eb; color: #fff; border: none; cursor: pointer;">Apply</button>
+                <button type="button" id="btn-exec-th-new" class="btn btn-sm" style="height: 32px; padding: 0 14px; font-weight: 700; font-size: 12px; border-radius: 6px; background: #059669; color: #fff; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">add</span> New Transfer
+                </button>
+            </div>
+        </div>
+
+        <div class="exec-metrics-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px;">
+            <div class="exec-card" style="border-left: 4px solid #4f46e5;">
+                <div class="exec-card-header">
+                    <span class="exec-card-title">Total Posted Transfers</span>
+                    <span class="material-symbols-outlined" style="color: #4f46e5; font-size: 20px;">swap_horiz</span>
+                </div>
+                <div class="exec-card-value" id="exec-th-kpi-count" style="font-size: 22px; font-family: monospace;">0</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Matching selected filters</div>
+            </div>
+            <div class="exec-card" style="border-left: 4px solid #059669;">
+                <div class="exec-card-header">
+                    <span class="exec-card-title">Total Transferred Value</span>
+                    <span class="material-symbols-outlined" style="color: #059669; font-size: 20px;">payments</span>
+                </div>
+                <div class="exec-card-value" id="exec-th-kpi-amount" style="font-size: 22px; font-family: monospace; color: #059669;">KES 0.00</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Sum of posted transfers in period</div>
+            </div>
+        </div>
+
+        <div class="exec-chart-area" style="padding: 20px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <div style="position: relative; width: 280px;">
+                        <input type="text" id="exec-th-search" class="form-control" placeholder="Search voucher, account, reference..." style="padding-left: 32px; height: 34px; font-size: 12.5px;">
+                        <span class="material-symbols-outlined" style="position: absolute; left: 8px; top: 8px; font-size: 18px; color: #94a3b8;">search</span>
+                    </div>
+                    <select id="exec-th-account-filter" class="form-control" style="height: 34px; font-size: 12.5px; min-width: 220px;">
+                        <option value="">All Accounts</option>
+                    </select>
+                    <select id="exec-th-status-filter" class="form-control" style="height: 34px; font-size: 12.5px; width: 165px;">
+                        <option value="all">All Statuses</option>
+                        <option value="active">Cleared / Posted</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                </div>
+                <button type="button" id="btn-exec-th-refresh" class="btn btn-sm btn-secondary" style="height: 32px; padding: 0 12px; font-size: 12px; border-radius: 6px; border: 1px solid #cbd5e1; background: #fff; color: #334155; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                    <span class="material-symbols-outlined" style="font-size: 16px;">refresh</span> Refresh
+                </button>
+            </div>
+
+            <div style="overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 8px;">
+                <table class="table table-bordered" style="width: 100%; margin: 0; background: #fff; font-size: 12.5px;">
+                    <thead>
+                        <tr style="background: #f8fafc; font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; color: #64748b;">
+                            <th style="width: 95px; padding: 8px 10px;">Date</th>
+                            <th style="width: 135px; padding: 8px 10px;">Voucher</th>
+                            <th style="width: 120px; padding: 8px 10px;">Type</th>
+                            <th style="padding: 8px 10px;">From Account (Cr)</th>
+                            <th style="padding: 8px 10px;">To Account (Dr)</th>
+                            <th style="padding: 8px 10px;">Reference & Remarks</th>
+                            <th style="text-align: right; width: 130px; padding: 8px 10px;">Amount (KES)</th>
+                            <th style="text-align: center; width: 110px; padding: 8px 8px;">Actions</th>
+                            <th style="text-align: center; width: 135px; padding: 8px 10px;">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="exec-th-table-body">
+                        <tr><td colspan="9" style="text-align: center; padding: 30px; color: #94a3b8;">Loading transfer history...</td></tr>
+                    </tbody>
                 </table>
             </div>
         </div>

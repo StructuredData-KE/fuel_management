@@ -148,11 +148,19 @@ class Shift(Document):
             })
 
     def calculate_greasing(self):
-        from frappe.utils import flt
+        from frappe.utils import flt, cint
         op = flt(self.grease_opening_balance)
         top = flt(self.grease_top_up)
         cl = flt(self.grease_closing_balance)
-        self.grease_used = max(0.0, flt(op + top - cl, 2))
+        closing_entered = cint(getattr(self, "grease_closing_entered", 0)) == 1 or cl > 0 or self.status == "Closed"
+
+        if closing_entered and cl > (op + top + 0.001):
+            frappe.throw(f"Grease Closing Stock ({cl:g} kg) cannot exceed Opening + Top-Up ({op + top:g} kg).")
+
+        if closing_entered:
+            self.grease_used = max(0.0, flt(op + top - cl, 2))
+        else:
+            self.grease_used = 0.0
         
         total_grease = 0.0
         if self.greasing_sales:
@@ -846,23 +854,29 @@ class Shift(Document):
                         "user_remark": f"Clear RTT: {rtt.volume_returned}L"
                     })
                 
-        # G. Non-Cash Customer Payments
+        # G. Non-Cash Customer Payments -> Card payments go to Cards Holding; others go to Payments Holding
+        from fuel_management.fuel_management.doctype.customer_payment.customer_payment import (
+            get_or_create_payments_holding_account,
+            get_card_holding_account_for_mop,
+        )
         customer_payments = frappe.get_all("Customer Payment", filters={"shift": self.name, "docstatus": ["<", 2]})
         for cp in customer_payments:
             cp_doc = frappe.get_doc("Customer Payment", cp.name)
             cp_amt = flt(cp_doc.amount, 2)
             if "CASH" not in (cp_doc.mode_of_payment or "").upper() and cp_amt > 0:
-                mop_account = frappe.db.get_value("Mode of Payment Account", {"parent": cp_doc.mode_of_payment, "company": company}, "default_account")
-                if not mop_account and "MPESA" in cp_doc.mode_of_payment.upper():
-                    mop_account = frappe.db.get_value("M-Pesa Till", {"station": self.station, "is_active": 1}, "default_account")
-                if not mop_account:
-                    frappe.throw(f"No Default Account mapped for Mode of Payment: {cp_doc.mode_of_payment} (Customer Payment {cp_doc.name})")
                 cust_display = frappe.db.get_value("Customer", cp_doc.customer, "customer_name") or cp_doc.customer
                 ref_str = f" (Ref: {cp_doc.trans_no})" if cp_doc.trans_no else ""
+                card_holding_acc = get_card_holding_account_for_mop(cp_doc.mode_of_payment, station=self.station, company=company)
+                if card_holding_acc:
+                    holding_account = card_holding_acc
+                    dr_remark = f"[CARD_CP:{cp_doc.name}] Customer Payment: {cust_display} via {cp_doc.mode_of_payment}{ref_str}"
+                else:
+                    holding_account = get_or_create_payments_holding_account(station=self.station, company=company)
+                    dr_remark = f"[CP_HOLDING:{cp_doc.name}] Customer Payment: {cust_display} via {cp_doc.mode_of_payment}{ref_str}"
                 je.append("accounts", {
-                    "account": mop_account,
+                    "account": holding_account,
                     "debit_in_account_currency": cp_amt,
-                    "user_remark": f"Customer Payment: {cust_display} via {cp_doc.mode_of_payment}{ref_str}"
+                    "user_remark": dr_remark
                 })
                 je.append("accounts", {
                     "account": station_doc.shift_control_account,
@@ -953,8 +967,16 @@ class Shift(Document):
                     frappe.throw(f"Cannot close shift. The following CSAs have not been reconciled: {', '.join(missing)}")
 
     def validate_report_sent(self):
-        if self.status == "Closed" and not self.report_sent:
-            frappe.throw("You must send the End Shift Report to the owner before closing the shift.")
+        if self.status == "Closed":
+            has_grease_activity = (
+                (flt(self.grease_opening_balance) + flt(self.grease_top_up)) > 0
+                or len(self.greasing_sales or []) > 0
+            )
+            closing_entered = cint(getattr(self, "grease_closing_entered", 0)) == 1 or flt(self.grease_closing_balance) > 0
+            if has_grease_activity and not closing_entered:
+                frappe.throw("You must enter and save the Closing Grease Stock (KG) in the Greasing Sales tab before closing the shift.")
+            if not self.report_sent:
+                frappe.throw("You must send the End Shift Report to the owner before closing the shift.")
 
     def lock_shift_if_closed_for_csa(self):
         if not self.is_new():
@@ -1149,16 +1171,35 @@ class Shift(Document):
             for i, r in enumerate(self.mpesa_payments, 1):
                 r.idx = i
 
+        # Carry forward Grease Opening Stock from previous shift's Closing Stock
+        if last_shift_doc and self.status == "Open":
+            prev_grease_cl = flt(getattr(last_shift_doc, "grease_closing_balance", 0))
+            prev_grease_entered = cint(getattr(last_shift_doc, "grease_closing_entered", 0)) == 1 or prev_grease_cl > 0
+            if prev_grease_entered and (self.is_new() or flt(self.grease_opening_balance) == 0):
+                self.grease_opening_balance = prev_grease_cl
+
     def calculate_expected_stock(self):
         from frappe.utils import flt
         if self.station and self.dip_stick_readings:
-            # Get all purchases for this shift
-            shift_purchases = frappe.get_all("Station Purchase", filters={"shift": self.name, "docstatus": 1}, pluck="name")
+            # Get all purchases received on this shift's date for this station
+            shift_purchases = frappe.db.sql("""
+                SELECT DISTINCT sp.name 
+                FROM `tabStation Purchase` sp
+                LEFT JOIN `tabShift` s ON sp.shift = s.name
+                WHERE (s.station = %(station)s OR sp.shift = %(shift)s)
+                  AND COALESCE(sp.receiving_date, sp.document_date) = %(shift_date)s
+                  AND sp.docstatus < 2
+            """, {
+                "station": self.station,
+                "shift": self.name,
+                "shift_date": self.shift_date
+            }, pluck="name")
             purchase_map = {}
             if shift_purchases:
-                items = frappe.get_all("Station Purchase Item", filters={"parent": ["in", shift_purchases]}, fields=["item_code", "qty"])
+                items = frappe.get_all("Station Purchase Item", filters={"parent": ["in", shift_purchases]}, fields=["item", "quantity", "target_tank"])
                 for item in items:
-                    purchase_map[item.item_code] = purchase_map.get(item.item_code, 0) + flt(item.qty)
+                    it_key = (item.item or "").strip().upper()
+                    purchase_map[it_key] = purchase_map.get(it_key, 0) + flt(item.quantity)
 
             for row in self.dip_stick_readings:
                 tank = frappe.db.get_value("Fuel Tank", row.fuel_tank, ["fuel_product"], as_dict=True)
@@ -1173,7 +1214,8 @@ class Shift(Document):
                                 
                 purchased_qty = 0
                 if tank and tank.fuel_product:
-                    purchased_qty = purchase_map.get(tank.fuel_product, 0)
+                    fp_key = str(tank.fuel_product).strip().upper()
+                    purchased_qty = purchase_map.get(fp_key, 0)
                     
                 row.expected_stock = flt(row.opening_dip) + purchased_qty - sales
 
@@ -1230,14 +1272,17 @@ class Shift(Document):
             else:
                 se.posting_time = nowtime()
 
-            # Station cost center resolution
+            # Station cost center resolution (dynamic across all Fuel Stations)
             station_cost_center = getattr(station_doc, "cost_center", None)
+            if not station_cost_center and self.station:
+                station_cost_center = frappe.db.get_value(
+                    "Cost Center",
+                    {"cost_center_name": ["like", f"%{self.station}%"], "is_group": 0},
+                    "name",
+                )
             if not station_cost_center:
-                if "galana" in (self.station or "").lower():
-                    station_cost_center = "GALANA ANNEX - KIL"
-                else:
-                    company_default = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
-                    station_cost_center = frappe.get_cached_value("Company", company_default, "cost_center") or None
+                company_default = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
+                station_cost_center = frappe.get_cached_value("Company", company_default, "cost_center") or None
 
             for item_code, qty in sales_per_item.items():
                 company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company")
@@ -1540,11 +1585,41 @@ def send_end_shift_report(shift_name, html_content):
     owner_email = station.owner_email
     if not owner_email:
         frappe.throw("Please configure an Owner Email in the Fuel Station document before sending the report.")
-        
+
+    recipients = [e.strip() for e in owner_email.replace(';', ',').split(',') if e.strip()]
+    if not recipients:
+        frappe.throw("Please configure a valid Owner Email in the Fuel Station document before sending the report.")
+
+    frappe.db.set_value("Shift", shift.name, "report_sent", 1)
+    frappe.db.set_value("Shift", shift.name, "report_html", html_content)
+    frappe.db.commit()
+
+    frappe.enqueue(
+        "fuel_management.fuel_management.doctype.shift.shift._dispatch_end_shift_report_email",
+        queue="short",
+        timeout=300,
+        shift_name=shift.name,
+        html_content=html_content,
+        enqueue_after_commit=True,
+    )
+
+    return "Sent"
+
+
+def _dispatch_end_shift_report_email(shift_name, html_content):
+    from frappe.utils.pdf import get_pdf
+
+    shift = frappe.get_doc("Shift", shift_name)
+    station = frappe.get_doc("Fuel Station", shift.station)
+    owner_email = station.owner_email or ""
+    recipients = [e.strip() for e in owner_email.replace(';', ',').split(',') if e.strip()]
+    if not recipients:
+        return
+
     # Format date and shift details
     formatted_date = frappe.utils.formatdate(shift.shift_date) if getattr(shift, "shift_date", None) else (str(shift.shift_date) if shift.shift_date else "")
     shift_title = shift.shift_template or "Shift"
-    
+
     csa_row = ""
     if getattr(shift, "head_csa", None):
         emp_name = frappe.db.get_value("User", shift.head_csa, "full_name") or frappe.db.get_value("Employee", shift.head_csa, "employee_name") or shift.head_csa
@@ -1554,9 +1629,9 @@ def send_end_shift_report(shift_name, html_content):
             <td style="padding: 7px 0; color: #0f172a; font-weight: 700;">{emp_name}</td>
         </tr>
         """
-        
+
     subject = f"End Shift Report: {shift.station} | {shift_title} - {formatted_date} ({shift.name})"
-    
+
     email_body_html = f"""
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 650px; margin: 0 auto; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);">
         <!-- Header Banner -->
@@ -1651,10 +1726,8 @@ def send_end_shift_report(shift_name, html_content):
     </body>
     </html>
     """
-    from frappe.utils.pdf import get_pdf
     pdf_bytes = get_pdf(styled_html)
-    
-    recipients = [e.strip() for e in owner_email.replace(';', ',').split(',') if e.strip()]
+
     frappe.sendmail(
         recipients=recipients,
         subject=subject,
@@ -1662,9 +1735,3 @@ def send_end_shift_report(shift_name, html_content):
         attachments=[{"fname": f"{shift.name}.pdf", "fcontent": pdf_bytes}],
         now=True
     )
-    
-    frappe.db.set_value("Shift", shift.name, "report_sent", 1)
-    frappe.db.set_value("Shift", shift.name, "report_html", html_content)
-    frappe.db.commit()
-    
-    return "Sent"
