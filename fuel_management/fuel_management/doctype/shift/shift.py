@@ -382,7 +382,7 @@ class Shift(Document):
         if not vat_control_account:
             vat_control_account = frappe.db.get_value("Account", {"company": company, "account_name": ["like", "%VAT%"], "is_group": 0}, "name")
         if not vat_control_account:
-            vat_control_account = "VAT Control - KIL"
+            vat_control_account = f"VAT Control - {company_abbr}"
 
         # 1. Get nozzle prices to calculate fuel revenue (8% VAT)
         total_fuel_gross = 0.0
@@ -732,7 +732,7 @@ class Shift(Document):
                     mop_account = frappe.db.get_value("Mode of Payment Account", {"parent": "Card", "company": company}, "default_account")
                     
                 # Each card brand must be held in its respective Card Holding Account awaiting executive audit & posting
-                company_abbr = frappe.get_cached_value('Company', company, 'abbr') or "KIL"
+                company_abbr = frappe.get_cached_value('Company', company, 'abbr') or (frappe.db.get_value("Company", company, "abbr") or "")
                 card_upper = (card_name or "").upper()
                 station_name = (self.station or "").upper()
                 is_rubis = "RUBIS" in station_name
@@ -794,7 +794,7 @@ class Shift(Document):
                 if not exp_acc:
                     exp_acc = getattr(station_doc, "miscellaneous_expenses_account", None) or frappe.db.get_value("Account", {"company": company, "account_name": ["like", "%Miscellaneous%"], "is_group": 0}, "name")
                 if not exp_acc:
-                    exp_acc = "Miscellaneous Expenses - KIL"
+                    exp_acc = f"Miscellaneous Expenses - {company_abbr}"
                 
                 csa_name = frappe.db.get_value("Employee", pc.csa, "employee_name") or pc.csa or "Station"
                 memo_str = f": {pc.memo}" if pc.memo else ""

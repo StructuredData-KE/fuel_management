@@ -896,7 +896,7 @@ def update_pf2():
 def get_spa_stock_transfer_data(station_id=None):
     from frappe.utils import flt
     if not station_id:
-        station_id = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or "RUBIS POA PLACE"
+        station_id = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         
     station = frappe.get_doc("Fuel Station", station_id)
     store_wh = station.default_store_warehouse or ""
@@ -2105,7 +2105,7 @@ def get_debtors_data(station=None):
             
         # Station breakdown for this customer
         stn_dict = cust_stn_map.get(cust, {})
-        primary_st = c_info.get('station') or 'RUBIS POA PLACE'
+        primary_st = c_info.get('station') or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         if opening_balance != 0:
             stn_dict.setdefault(primary_st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
             stn_dict[primary_st]['balance'] += opening_balance
@@ -2408,7 +2408,7 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
         
         all_raw.append({
             'date': str(si.date),
-            'station': si.station or 'RUBIS POA PLACE',
+            'station': si.station or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or ""),
             'ref_type': 'Shift Invoice',
             'voucher_type': 'Shift Invoice',
             'reference': si.reference,
@@ -2679,7 +2679,7 @@ def get_detailed_customer_statement(customer_id=None, customer=None, start_date=
             tot_litres += flt(pt['quantity'])
             
     # Station-by-station breakdown of owed balances
-    default_cust_station = cust_doc.get("station") or frappe.db.get_value("Customer", cust_id, "station") or "RUBIS POA PLACE"
+    default_cust_station = cust_doc.get("station") or frappe.db.get_value("Customer", cust_id, "station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
     station_stats = {}
     for t in all_raw:
         stn = (t.get('station') or default_cust_station).strip()
@@ -3379,7 +3379,7 @@ def get_daily_sales_breakdown(station=None, from_date=None, to_date=None, month=
     from datetime import timedelta
 
     if not station:
-        station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or "RUBIS POA PLACE"
+        station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
 
     # Resolve date range
     if month and year:
@@ -3679,7 +3679,7 @@ def get_tank_levels(station=None):
 @frappe.whitelist()
 def get_available_shifts(station=None, filter_date=None):
     if not station:
-        station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or "RUBIS POA PLACE"
+        station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
     if filter_date:
         return frappe.db.sql("""
             SELECT name, shift_date, creation, status
@@ -4391,7 +4391,7 @@ def clear_staff_shorts_to_deductions(station=None, clearance_date=None, reason=N
     from frappe.utils import flt, getdate, nowdate
     
     if not station:
-        station = frappe.defaults.get_user_default("station") or "RUBIS POA PLACE"
+        station = frappe.defaults.get_user_default("station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         
     if not clearance_date:
         clearance_date = nowdate()
@@ -4446,7 +4446,7 @@ def clear_staff_shorts_to_deductions(station=None, clearance_date=None, reason=N
     # Optional: if post_journal is requested, post a Journal Entry
     je_name = None
     if (str(post_journal) in ("1", "true", "True")) and total_cleared > 0:
-        company = frappe.defaults.get_user_default("company") or "KILIBET INVESTMENT LTD"
+        company = frappe.defaults.get_user_default("company") or (frappe.db.get_value("Company", {}, "name") or "")
         shortfall_acc = None
         st_doc = frappe.get_doc("Fuel Station", station) if frappe.db.exists("Fuel Station", station) else None
         if st_doc and getattr(st_doc, "shortfall_account", None):
@@ -4515,7 +4515,7 @@ def clear_staff_credits_to_income(station=None, clearance_date=None, treatment="
     from frappe.utils import flt, getdate, nowdate
     
     if not station:
-        station = frappe.defaults.get_user_default("station") or "RUBIS POA PLACE"
+        station = frappe.defaults.get_user_default("station") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         
     if not clearance_date:
         clearance_date = nowdate()
@@ -4578,7 +4578,7 @@ def clear_staff_credits_to_income(station=None, clearance_date=None, treatment="
     # Optional: if post_journal is requested, post a Journal Entry
     je_name = None
     if (str(post_journal) in ("1", "true", "True")) and total_cleared > 0:
-        company = frappe.defaults.get_user_default("company") or "KILIBET INVESTMENT LTD"
+        company = frappe.defaults.get_user_default("company") or (frappe.db.get_value("Company", {}, "name") or "")
         st_doc = frappe.get_doc("Fuel Station", station) if frappe.db.exists("Fuel Station", station) else None
         
         shortfall_acc = None
@@ -5617,7 +5617,7 @@ def get_next_shift_invoice_number(station=None):
 @frappe.whitelist()
 def get_shift_discounts_report(station=None, shift_id=None, from_date=None, to_date=None, customer=None):
     if not station and not shift_id:
-        station = frappe.db.get_value("Fuel Station", {}, "name") or "RUBIS POA PLACE"
+        station = frappe.db.get_value("Fuel Station", {}, "name") or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         
     conditions = ["s.docstatus < 2", "si.discount_amount > 0"]
     values = []
@@ -6099,7 +6099,7 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
 
     st_filter = (frappe.form_dict.get('selected_station') or frappe.form_dict.get('filter_station') or "").strip()
     if st_filter and st_filter.lower() != 'all':
-        txns = [t for t in txns if st_filter.lower() in (t.get('station') or 'RUBIS POA PLACE').lower()]
+        txns = [t for t in txns if st_filter.lower() in (t.get('station') or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")).lower()]
         
     is_filtered = bool((veh_filter and veh_filter.lower() != 'all') or (st_filter and st_filter.lower() != 'all'))
     tot_litres = sum(flt(t.get('quantity') or 0) for t in txns)
@@ -6165,7 +6165,7 @@ def download_debtors_statement_pdf(customer_id=None, customer=None, start_date=N
         deb_str = fmt_num(deb) if deb > 0 else "--"
         crd_str = fmt_num(crd) if crd > 0 else "--"
         
-        st_name = t.get('station') or 'RUBIS POA PLACE'
+        st_name = t.get('station') or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
         st_l = st_name.lower()
         if "galana" in st_l:
             st_color, st_bg, st_short = "#92400e", "#fef3c7", "Galana"
@@ -6893,7 +6893,7 @@ def get_monthly_volume_analysis(station=None, from_date=None, to_date=None, mont
     }
 
 def get_or_create_stock_loss_account(company="KILIBET INVESTMENT LTD"):
-    abbr = frappe.get_cached_value('Company', company, 'abbr') or "KIL"
+    abbr = frappe.get_cached_value('Company', company, 'abbr') or (frappe.db.get_value("Company", company, "abbr") or "")
     acc_name = f"Stock Loss - {abbr}"
     if not frappe.db.exists("Account", acc_name):
         parent = f"Stock Expenses - {abbr}"
@@ -7127,7 +7127,7 @@ def post_stock_take_correction(station, warehouse, items, remarks=None, posting_
     if not company:
         company = "KILIBET INVESTMENT LTD"
 
-    abbr = frappe.get_cached_value('Company', company, 'abbr') or "KIL"
+    abbr = frappe.get_cached_value('Company', company, 'abbr') or (frappe.db.get_value("Company", company, "abbr") or "")
     stock_loss_acc = get_or_create_stock_loss_account(company)
     stock_adj_acc = frappe.get_cached_value('Company', company, 'stock_adjustment_account') or f"Stock Adjustment - {abbr}"
 
@@ -7496,8 +7496,8 @@ def _parse_grease_weight_kg(item_code, item_name=""):
 def _get_or_create_greasing_cogs_account(company=None):
     """Return 'Cost of Greasing Materials - <abbr>' under Cost of Goods Sold / Direct Expenses, creating if missing."""
     if not company:
-        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
-    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+        company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
+    abbr = frappe.db.get_value("Company", company, "abbr") or (frappe.db.get_value("Company", company, "abbr") or "")
     acc_name = f"Cost of Greasing Materials - {abbr}"
     if frappe.db.exists("Account", acc_name):
         return acc_name
@@ -7574,7 +7574,7 @@ def _fetch_shift_grease_issues(shift_name):
             "item_code": r["item_code"],
             "item_name": r["item_name"] or r["item_code"],
             "warehouse": r["warehouse"],
-            "warehouse_short": (r["warehouse"] or "").replace(" - KIL", ""),
+            "warehouse_short": (r["warehouse"] or "").rsplit(" - ", 1)[0],
             "qty": flt(r["qty"]),
             "kg_added": round(kg_added, 2),
             "valuation_rate": round(flt(r["valuation_rate"]), 2),
@@ -7600,7 +7600,7 @@ def get_grease_issue_options(station=None, shift_name=None):
             wh_clause += " AND (UPPER(name) LIKE '%%POA%%' OR UPPER(name) LIKE '%%RUBIS%%')"
 
     wh_rows = frappe.db.sql(f"SELECT name FROM `tabWarehouse` WHERE {wh_clause} ORDER BY name ASC", as_dict=True)
-    warehouses = [{"name": w["name"], "label": w["name"].replace(" - KIL", "")} for w in wh_rows]
+    warehouses = [{"name": w["name"], "label": w["name"].rsplit(" - ", 1)[0]} for w in wh_rows]
 
     all_grease_items = frappe.db.sql("""
         SELECT
@@ -7705,14 +7705,14 @@ def issue_grease_to_service_bay(shift_name, warehouse, item_code, qty=1, issued_
     avail_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty") or 0)
     if avail_qty < qty:
         frappe.throw(_("Insufficient stock in {0}. Available: {1}, Requested: {2}.").format(
-            warehouse.replace(" - KIL", ""), avail_qty, qty
+            warehouse.rsplit(" - ", 1)[0], avail_qty, qty
         ))
 
     item_name = frappe.db.get_value("Item", item_code, "item_name") or item_code
     kg_per_unit = _parse_grease_weight_kg(item_code, item_name)
     kg_added = round(qty * kg_per_unit, 2)
 
-    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
     cogs_account = _get_or_create_greasing_cogs_account(company)
 
     # Resolve station Cost Center so P&L attributes Greasing COGS to the right station

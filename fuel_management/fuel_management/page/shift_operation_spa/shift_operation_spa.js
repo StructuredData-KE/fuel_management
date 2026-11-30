@@ -6495,7 +6495,7 @@ function fetch_inventory_report($wrapper) {
             
             if(r.message && r.message.data && Object.keys(r.message.data).length > 0) {
                 // Update Company Name
-                $wrapper.find('#inventory-report-company').text(r.message.company || 'Kilibet Investment Ltd');
+                $wrapper.find('#inventory-report-company').text(r.message.company || (frappe.defaults.get_user_default('Company') || ''));
                 
                 let data = r.message.data;
                 let no = 1;
@@ -10348,8 +10348,8 @@ function load_cash_transfer_history($wrapper) {
                 r.message.forEach(row => {
                     let isMpesa = (row.source_account || '').toUpperCase().includes('MPESA') || (row.source_account || '').toUpperCase().includes('TILL');
                     let srcBadge = isMpesa 
-                        ? `<span style="font-size:0.75rem; font-weight:700; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:2px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:3px;">📱 ${(row.source_account || '').replace(' - KIL', '')}</span>`
-                        : `<span style="font-size:0.75rem; font-weight:600; background:#f8fafc; color:#475569; border:1px solid #e2e8f0; padding:2px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:3px;">💵 ${(row.source_account || 'Main Cash').replace(' - KIL', '')}</span>`;
+                        ? `<span style="font-size:0.75rem; font-weight:700; background:#ecfdf5; color:#065f46; border:1px solid #a7f3d0; padding:2px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:3px;">📱 ${(row.source_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '')}</span>`
+                        : `<span style="font-size:0.75rem; font-weight:600; background:#f8fafc; color:#475569; border:1px solid #e2e8f0; padding:2px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:3px;">💵 ${(row.source_account || 'Main Cash').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '')}</span>`;
 
                     let html = `
                         <tr data-name="${row.name}">

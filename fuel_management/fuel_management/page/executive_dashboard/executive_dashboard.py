@@ -445,7 +445,8 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
         from_date = getdate(to_date).replace(day=1)
     
     if not company:
-        company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+        from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     if not frappe.db.exists("DocType", "GL Entry"):
         return {"error": "Accounting module not found."}
@@ -503,17 +504,10 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
         WHERE posting_date >= %s AND posting_date <= %s
     """, (from_date, to_date)))
 
-    def detect_station_from_text(txt):
-        u = (txt or "").upper()
-        if not u:
-            return None
-        if "LITEIN" in u:
-            return "RUBIS LITEIN"
-        if "GALANA" in u:
-            return "Galana Annex"
-        if "POA" in u or "RUBIS" in u:
-            return "RUBIS POA PLACE"
-        return None
+    from fuel_management.fuel_management.station_utils import build_station_matcher, get_default_station, get_station_warehouses
+    matcher = build_station_matcher()
+    detect_station_from_text = matcher["match_text"]
+    first_station = get_default_station()
 
     def attribute_entry(r):
         st = detect_station_from_text(r.get('cost_center'))
@@ -525,7 +519,7 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
         v_type = r.get('voucher_type') or ""
         rem = (r.get('remarks') or '').upper()
 
-        st = detect_station_from_text(acc_str)
+        st = detect_station_from_text(r['account']) or detect_station_from_text(acc_str)
         if st:
             return st
         if v_type == "Stock Reconciliation" and v_no in sr_warehouses:
@@ -571,7 +565,8 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
                 if assigned_st.lower() != station.lower():
                     continue
             else:
-                if station.lower() != "rubis poa place":
+                # Only the primary/first station absorbs legacy unallocated entries
+                if not first_station or station.lower() != first_station.lower():
                     continue
 
         acc = r['account']
@@ -593,13 +588,11 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
     
     wh_pattern = None
     if station:
-        st_low = station.lower()
-        if "litein" in st_low:
-            wh_pattern = "%LITEIN%"
-        elif "galana" in st_low:
-            wh_pattern = "%Galana%"
-        elif "poa" in st_low or "rubis" in st_low:
-            wh_pattern = "%POA%"
+        st_whs = get_station_warehouses(station)
+        if st_whs:
+            # Extract common station prefix from the station's configured warehouse (e.g. 'Rubis Poa Place', 'RUBIS LITEIN', 'Shell Nakuru')
+            wh_base = st_whs[0].split(" - ")[0].strip()
+            wh_pattern = f"%{wh_base}%"
         else:
             wh_pattern = f"%{station}%"
 
@@ -864,7 +857,8 @@ def get_balance_sheet_summary(as_on_date=None, company=None, station=None):
         as_on_date = today()
 
     if not company:
-        company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+        from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     gl_data = frappe.db.sql("""
         SELECT
@@ -1093,7 +1087,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
         as_on_date = today()
 
     if not company:
-        company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+        from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     acc_meta = frappe.db.get_value(
         "Account",
@@ -1109,29 +1104,20 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
     acc_type = acc_meta.get("account_type") or ""
     sign = 1.0 if root_type == "Asset" else -1.0  # Asset: debit-credit; Liability/Equity: credit-debit
 
+    from fuel_management.fuel_management.station_utils import build_station_matcher, strip_company_abbr
+    bs_matcher = build_station_matcher()
+    all_station_names = bs_matcher["stations"]
+
     def classify_text(txt):
-        u = (txt or "").upper()
-        if not u:
-            return None
-        if "LITEIN" in u:
-            return "Rubis Litein"
-        if "GALANA" in u:
-            return "Galana Annex"
-        if "RUBIS" in u or "POA" in u:
-            return "Rubis Poa Place"
-        return None
+        return bs_matcher["match_text"](txt)
 
     def normalize_station(st):
         if not st:
             return None
-        u = str(st).upper()
-        if "LITEIN" in u:
-            return "Rubis Litein"
-        if "GALANA" in u:
-            return "Galana Annex"
-        if "RUBIS" in u or "POA" in u:
-            return "Rubis Poa Place"
-        return None
+        for s in all_station_names:
+            if s.lower() == str(st).strip().lower():
+                return s
+        return bs_matcher["match_text"](st)
 
     gl_entries = frappe.db.sql("""
         SELECT
@@ -1174,7 +1160,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             ORDER BY SUM(sle.stock_value_difference) DESC
         """, (as_on_date, company, company, company), as_dict=True)
 
-        station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Rubis Litein": 0.0, "Shared / Unallocated": 0.0}
+        station_totals = {s: 0.0 for s in all_station_names}
+        station_totals["Shared / Unallocated"] = 0.0
         details = []
         sle_sum = 0.0
 
@@ -1183,9 +1170,9 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             val = flt(row["val"])
             sle_sum += val
             st = classify_text(wh) or "Shared / Unallocated"
-            station_totals[st] += val
+            station_totals[st] = station_totals.get(st, 0.0) + val
             details.append({
-                "name": wh.replace(" - KIL", ""),
+                "name": strip_company_abbr(wh, company),
                 "station": st,
                 "amount": round(val, 2)
             })
@@ -1201,8 +1188,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             })
 
         stations = []
-        for st_name in ("Rubis Poa Place", "Galana Annex", "Rubis Litein", "Shared / Unallocated"):
-            amt = round(station_totals[st_name], 2)
+        for st_name in list(all_station_names) + ["Shared / Unallocated"]:
+            amt = round(station_totals.get(st_name, 0.0), 2)
             if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
                 continue
             pct = round((amt / total_bal) * 100, 1) if abs(total_bal) > 0.01 else 0.0
@@ -1344,7 +1331,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
 
         return "Shared / Unallocated"
 
-    station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Rubis Litein": 0.0, "Shared / Unallocated": 0.0}
+    station_totals = {s: 0.0 for s in all_station_names}
+    station_totals["Shared / Unallocated"] = 0.0
     has_parties = any(r.get("party") for r in gl_entries)
     party_agg = {}   # (party_label, station) -> amount
     vtype_agg = {}   # (voucher_type, station) -> amount
@@ -1352,7 +1340,7 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
     for r in gl_entries:
         amt = sign * (flt(r["debit"]) - flt(r["credit"]))
         st = resolve_gl_station(r)
-        station_totals[st] += amt
+        station_totals[st] = station_totals.get(st, 0.0) + amt
 
         if has_parties and r.get("party"):
             p = r["party"]
@@ -1370,8 +1358,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             vtype_agg[key] = vtype_agg.get(key, 0.0) + amt
 
     stations = []
-    for st_name in ("Rubis Poa Place", "Galana Annex", "Rubis Litein", "Shared / Unallocated"):
-        amt = round(station_totals[st_name], 2)
+    for st_name in list(all_station_names) + ["Shared / Unallocated"]:
+        amt = round(station_totals.get(st_name, 0.0), 2)
         if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
             continue
         pct = round((amt / total_bal) * 100, 1) if abs(total_bal) > 0.01 else 0.0
@@ -2036,7 +2024,7 @@ def create_topup_deduction(station, amount=None, credit_account=None, date=None,
         else:
             frappe.throw(f"No Top Up Holding Account configured for Station: {station}")
         
-    company = frappe.db.get_value("Account", holding_account, "company") or frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    company = frappe.db.get_value("Account", holding_account, "company") or frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
 
     # Normalize topup_names
     parsed_topups = []
@@ -2426,7 +2414,7 @@ def toggle_reconciliation_status(doctype, names, is_reconciled=1, target_account
     cancelled_vouchers = []
 
     if is_cp:
-        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+        company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
         post_dt = posting_date or frappe.utils.today()
 
         if is_reconciled == 1:
@@ -2567,7 +2555,14 @@ def get_executive_accounts(station=None):
     Returns classified Cash & Bank and Supplier accounts for Executive Panel sidebar.
     Filters dynamically by operating station context.
     """
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import (
+        get_default_company,
+        strip_company_abbr,
+        build_station_matcher,
+    )
+    company = get_default_company()
+    acc_matcher = build_station_matcher()
+    match_acc_station = acc_matcher["match_text"]
 
     raw_accounts = frappe.db.sql("""
         SELECT name, account_name, account_type, parent_account
@@ -2593,7 +2588,7 @@ def get_executive_accounts(station=None):
 
     for acc in raw_accounts:
         acc_name = acc["name"]
-        short_name = acc["account_name"] or acc_name.replace(" - KIL", "")
+        short_name = acc["account_name"] or strip_company_abbr(acc_name, company)
         acc_type = acc["account_type"]
         upper_name = acc_name.upper()
 
@@ -2609,28 +2604,8 @@ def get_executive_accounts(station=None):
             "label": short_name,
             "account_type": acc_type,
             "current_balance": round(flt(bal), 2),
-            "station": ""
+            "station": match_acc_station(acc_name) or ""
         }
-
-        # Determine station association
-        if "LITEIN" in upper_name:
-            item["station"] = "RUBIS LITEIN"
-        elif "GALANA" in upper_name:
-            item["station"] = "Galana Annex"
-        elif (
-            "RUBIS" in upper_name
-            or "POA PLACE" in upper_name
-            or acc_name in (
-                "Shift Main Cash - KIL",
-                "MPESA TILLS - KIL",
-                "Equity Cards Holding Account - KIL",
-                "KCB Cards Holding Account - KIL",
-                "Cash - KIL"
-            )
-        ):
-            item["station"] = "RUBIS POA PLACE"
-        else:
-            item["station"] = ""  # Shared / General
 
         # Filter by station context if provided
         if station and station not in ("ALL", "All Stations", ""):
@@ -2643,7 +2618,7 @@ def get_executive_accounts(station=None):
                 continue
 
         # Separate Supplier Accounts, Holding Accounts, and Cash & Bank
-        if "GALANA A/C" in upper_name or "RUBIS A/C" in upper_name or "SUPPLIER" in upper_name:
+        if " A/C" in upper_name or "SUPPLIER" in upper_name:
             suppliers.append(item)
         elif "HOLDING" in upper_name or "TOP UP" in upper_name or ("CARD" in upper_name and acc_type not in ("Cash", "Bank")):
             holding_accounts.append(item)
@@ -3055,7 +3030,8 @@ def get_cash_accounts_overview(account=None, from_date=None, to_date=None, searc
     if not from_date:
         from_date = frappe.utils.add_days(to_date, -6)
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     is_supp = cint(is_supplier) or False
     if account:
@@ -3159,7 +3135,8 @@ def get_director_expense_form_options():
     """
     Returns lists of available expense accounts and cash/bank accounts for the Director Expense form.
     """
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     # Active leaf Expense Accounts
     expense_accounts = frappe.db.sql("""
@@ -3207,7 +3184,8 @@ def submit_director_expense(date=None, paid_from_account=None, expense_account=N
     if not description or not description.strip():
         frappe.throw("Please provide an Expense Description / Business Purpose.")
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     posting_date = date or today()
     val_amount = flt(amount)
 
@@ -3303,7 +3281,7 @@ def update_director_expense(voucher_no, date, paid_from_account, expense_account
         frappe.throw(f"Journal Entry {voucher_no} does not exist.")
 
     old_je = frappe.get_doc("Journal Entry", voucher_no)
-    company = old_je.company or frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    company = old_je.company or frappe.db.get_single_value('Global Defaults', 'default_company') or (frappe.db.get_value("Company", {}, "name") or "")
 
     # Cancel and delete old Journal Entry
     if old_je.docstatus == 1:
@@ -3364,7 +3342,8 @@ def get_director_expenses_register(from_date=None, to_date=None, expense_account
     if not from_date:
         from_date = frappe.utils.add_days(to_date, -29)
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     conditions = [
         "je.docstatus = 1", 
@@ -3487,7 +3466,7 @@ def get_director_expenses_register(from_date=None, to_date=None, expense_account
     for cat, c_amt in category_totals.items():
         if c_amt > top_cat_amt:
             top_cat_amt = c_amt
-            top_cat = cat.replace(" - KIL", "")
+            top_cat = cat.rsplit(" - ", 1)[0]
 
     summary = {
         "total_expense": round(total_expense, 2),
@@ -3659,7 +3638,8 @@ def get_cards_holding_data(from_date=None, to_date=None, card_type=None, status=
         ORDER BY sc.card ASC
     """, st_filter_params, as_dict=True)
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     company_abbr = frappe.get_cached_value('Company', company, 'abbr') or "KIL"
 
     card_breakdown = []
@@ -3938,8 +3918,10 @@ def post_station_cards_to_supplier(card_names, supplier_account, posting_date=No
 
     jv_name = None
     if cint(create_gl_entry) != 0:
-        company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
-        source_account = "Cards Holding Account - KIL" if frappe.db.exists("Account", "Cards Holding Account - KIL") else "Shift Control Account - KIL"
+        from fuel_management.fuel_management.station_utils import get_default_company, get_company_abbr
+        company = get_default_company()
+        abbr = get_company_abbr(company)
+        source_account = f"Cards Holding Account - {abbr}" if frappe.db.exists("Account", f"Cards Holding Account - {abbr}") else f"Shift Control Account - {abbr}"
 
         je = frappe.new_doc("Journal Entry")
         je.voucher_type = "Journal Entry"
@@ -4150,7 +4132,8 @@ def post_card_credit_memo(holding_account, supplier_account, amount, posting_dat
     if existing_jv:
         frappe.throw(f"Credit Memo '{ref_clean}' has already been posted to {supplier_account} in Journal Entry {existing_jv[0].name}.")
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     je = frappe.new_doc("Journal Entry")
     je.voucher_type = "Journal Entry"
@@ -4456,7 +4439,8 @@ def get_supplier_payment_form_data(supplier=None, station=None, account=None):
     - outstanding Purchase Invoices filtered by selected station and supplier
     """
     from frappe.utils import formatdate, flt
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     # Infer station if not explicitly provided
     if not station or station in ("ALL", "All Stations", ""):
@@ -4602,7 +4586,8 @@ def get_account_transfer_form_data(source_account=None, station=None):
     - Bank/Cash to Expense
     """
     from frappe.utils import flt
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
 
     # All active non-group accounts in company
     accounts = frappe.db.sql("""
@@ -4634,7 +4619,7 @@ def get_account_transfer_form_data(source_account=None, station=None):
         bal = bal_map.get(acc_name, 0.0)
         item = {
             "name": acc_name,
-            "label": a["account_name"] or acc_name.replace(" - KIL", ""),
+            "label": a["account_name"] or acc_name.rsplit(" - ", 1)[0],
             "account_type": a_type,
             "balance": bal
         }
@@ -4693,7 +4678,8 @@ def submit_account_transfer(paid_from_account, paid_to_account, amount, posting_
     if paid_from_account == paid_to_account:
         frappe.throw("Source and Target accounts cannot be the same.")
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     posting_date = posting_date or today()
     ref_no = (reference or "").strip()
     memo = (remarks or "").strip()
@@ -4769,7 +4755,7 @@ def get_transfer_history(from_date=None, to_date=None, account=None, search=None
     """
     from frappe.utils import today, add_days, formatdate, flt
 
-    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
     to_dt = to_date or today()
     from_dt = from_date or add_days(to_dt, -90)
 
@@ -4908,8 +4894,8 @@ def get_transfer_history(from_date=None, to_date=None, account=None, search=None
             "category_color": cat_color,
             "from_account": from_acc,
             "to_account": to_acc,
-            "from_label": from_acc.replace(" - KIL", ""),
-            "to_label": to_acc.replace(" - KIL", ""),
+            "from_label": from_acc.rsplit(" - ", 1)[0],
+            "to_label": to_acc.rsplit(" - ", 1)[0],
             "amount": amt,
             "reference": j.cheque_no or "",
             "remarks": remark,
@@ -5043,7 +5029,7 @@ def get_holding_account_statement(holding_type, station=None, account=None, from
     """
     from frappe.utils import today, get_first_day, formatdate, flt
 
-    company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+    company = frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
     to_dt = to_date or today()
     from_dt = from_date or str(get_first_day(to_dt))
 
@@ -5086,7 +5072,7 @@ def get_holding_account_statement(holding_type, station=None, account=None, from
     if not filtered_accs:
         filtered_accs = acc_rows
 
-    accounts_list = [{"name": a.name, "label": (a.account_name or a.name.replace(" - KIL", ""))} for a in filtered_accs]
+    accounts_list = [{"name": a.name, "label": (a.account_name or a.name.rsplit(" - ", 1)[0])} for a in filtered_accs]
     target_accounts = [account] if (account and any(a["name"] == account for a in accounts_list)) else [a["name"] for a in accounts_list]
 
     is_credit_normal = (ht == "creditors")
@@ -5173,8 +5159,8 @@ def get_holding_account_statement(holding_type, station=None, account=None, from
         je_rem = (jm.get("user_remark") or "").strip()
         ref_no = (jm.get("cheque_no") or "").strip()
         description = raw_rem if (raw_rem and raw_rem.lower() != "no remarks") else (je_rem or f"{g.voucher_type} {g.voucher_no}")
-        against_clean = (g.against or "").replace(" - KIL", "")
-        acc_clean = (g.account or "").replace(" - KIL", "")
+        against_clean = (g.against or "").rsplit(" - ", 1)[0]
+        acc_clean = (g.account or "").rsplit(" - ", 1)[0]
 
         if inflow > 0 and outflow == 0:
             movement = "Entered Holding"
@@ -5246,7 +5232,8 @@ def submit_supplier_bank_transfer(paid_from_account, supplier, amount, posting_d
     if not supplier:
         frappe.throw("Please select the Supplier.")
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     posting_date = posting_date or today()
     val_amount = flt(amount)
 
@@ -5933,7 +5920,8 @@ def get_purchases_reconciliation_data(from_date=None, to_date=None, station=None
             items_by_purchase.setdefault(ci["parent"], []).append(ci)
 
     # Available supplier accounts for matching
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     supplier_accounts = frappe.db.sql("""
         SELECT name, account_name, account_type
         FROM `tabAccount`
@@ -5971,7 +5959,7 @@ def get_purchases_reconciliation_data(from_date=None, to_date=None, station=None
         for item in p_items:
             qty = flt(item.get("quantity"))
             total_vol += qty
-            item_name = (item.get("item") or "").replace(" - KIL", "")
+            item_name = (item.get("item") or "").rsplit(" - ", 1)[0]
             unit_rate = flt(item.get("unit_cost"))
             item_summaries.append(f"{qty:,.0f} L {item_name} @ {unit_rate:,.2f}")
 
@@ -6070,7 +6058,8 @@ def reconcile_station_purchases(purchase_names, supplier_account=None, posting_d
     if not purchase_names:
         frappe.throw("No station purchases selected for reconciliation.")
 
-    company = frappe.db.get_single_value('Global Defaults', 'default_company') or "KILIBET INVESTMENT LTD"
+    from fuel_management.fuel_management.station_utils import get_default_company
+    company = get_default_company()
     payable_account = frappe.get_cached_value('Company', company, 'default_payable_account') or "Creditors - KIL"
 
     reconciled_records = []

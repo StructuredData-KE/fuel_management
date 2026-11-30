@@ -5,26 +5,23 @@ from frappe.model.document import Document
 def get_or_create_creditors_holding_account(station=None, company=None):
     """
     Returns (or creates) a per-station Creditors Holding payable account under Accounts Payable,
-    e.g. 'Creditors Holding - Rubis Poa Place - KIL' or 'Creditors Holding - Galana Annex - KIL'.
+    e.g. 'Creditors Holding - <Station> - <ABBR>'.
     """
+    from fuel_management.fuel_management.station_utils import get_default_company, get_company_abbr
     if not company:
-        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
-    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+        company = get_default_company()
+    abbr = get_company_abbr(company)
 
-    st_label = "General"
-    if station:
-        st_u = str(station).upper()
-        if "LITEIN" in st_u:
-            st_label = "RUBIS LITEIN"
-        elif "GALANA" in st_u:
-            st_label = "Galana Annex"
-        elif "POA" in st_u or "RUBIS" in st_u:
-            st_label = "Rubis Poa Place"
-        else:
-            st_label = str(station).strip()
-
+    st_label = str(station).strip() if station else "General"
     acc_title = f"Creditors Holding - {st_label}"
-    full_name = f"{acc_title} - {abbr}"
+    # Case-insensitive lookup so existing accounts (e.g. 'Rubis Poa Place' vs 'RUBIS POA PLACE') match cleanly
+    existing = frappe.db.sql(
+        "SELECT name FROM `tabAccount` WHERE company = %s AND LOWER(account_name) = LOWER(%s) LIMIT 1",
+        (company, acc_title),
+    )
+    if existing:
+        return existing[0][0]
+    full_name = f"{acc_title} - {abbr}" if abbr else acc_title
     if frappe.db.exists("Account", full_name):
         return full_name
 
@@ -160,7 +157,7 @@ class StationPurchase(Document):
         pi.bill_no = self.document_invoice_number
         pi.custom_kra_invoice_number = self.tax_invoice_number
         
-        company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
+        company = frappe.defaults.get_user_default("Company") or frappe.db.get_single_value("Global Defaults", "default_company") or (frappe.db.get_value("Company", {}, "name") or "")
         if company:
             pi.company = company
 

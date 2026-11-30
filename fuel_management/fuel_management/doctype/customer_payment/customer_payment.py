@@ -8,22 +8,20 @@ def get_or_create_payments_holding_account(station=None, company=None):
     under Current Assets so non-cash customer payments sit in holding until reconciled
     into the final Bank / M-Pesa / Cash account.
     """
+    from fuel_management.fuel_management.station_utils import get_default_company, get_company_abbr
     if not company:
-        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
-    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+        company = get_default_company()
+    abbr = get_company_abbr(company)
 
-    station_label = ""
-    if station:
-        st_upper = str(station).upper()
-        if "GALANA" in st_upper:
-            station_label = "Galana Annex"
-        elif "RUBIS" in st_upper or "POA" in st_upper:
-            station_label = "Rubis Poa Place"
-        else:
-            station_label = str(station).strip().title()
-
+    station_label = str(station).strip() if station else ""
     base_name = f"Payments Holding Account - {station_label}" if station_label else "Payments Holding Account"
-    full_name = f"{base_name} - {abbr}"
+    existing = frappe.db.sql(
+        "SELECT name FROM `tabAccount` WHERE company = %s AND LOWER(account_name) = LOWER(%s) LIMIT 1",
+        (company, base_name),
+    )
+    if existing:
+        return existing[0][0]
+    full_name = f"{base_name} - {abbr}" if abbr else base_name
 
     if frappe.db.exists("Account", full_name):
         return full_name
@@ -63,49 +61,46 @@ def get_card_holding_account_for_mop(mode_of_payment, station=None, company=None
     if "CARD" not in mop_upper:
         return None
 
+    from fuel_management.fuel_management.station_utils import get_default_company, get_company_abbr
     if not company:
-        company = frappe.db.get_single_value("Global Defaults", "default_company") or "KILIBET INVESTMENT LTD"
-    abbr = frappe.db.get_value("Company", company, "abbr") or "KIL"
+        company = get_default_company()
+    abbr = get_company_abbr(company)
 
-    # 1. Check Station Card Type master first (works dynamically for any station/brand)
+    # 1. Check Station Card Account child table first (works dynamically for multi-station cards)
+    if station and frappe.db.exists("DocType", "Station Card Account"):
+        sca_acc = frappe.db.get_value(
+            "Station Card Account",
+            {"parent": mode_of_payment, "parenttype": "Station Card Type", "station": station, "is_active": 1},
+            "account",
+        )
+        if sca_acc and frappe.db.exists("Account", sca_acc) and not frappe.db.get_value("Account", sca_acc, "disabled"):
+            return sca_acc
+
+    # 2. Check Station Card Type master (works dynamically for any station/brand)
     if station:
         sct_acc = frappe.db.get_value(
             "Station Card Type",
             {"card_name": mode_of_payment, "station": station, "status": "Active"},
             "default_account",
         )
-        if sct_acc and frappe.db.exists("Account", sct_acc):
+        if sct_acc and frappe.db.exists("Account", sct_acc) and not frappe.db.get_value("Account", sct_acc, "disabled"):
             return sct_acc
 
-    st_upper = (station or "").upper()
-    if "GALANA" in st_upper:
-        st_short = "Galana"
-    elif "RUBIS" in st_upper or "POA" in st_upper:
-        st_short = "Rubis"
-    else:
-        st_short = (station or "").strip()
+    # 3. Check Mode of Payment Account table
+    mop_acc = frappe.db.get_value("Mode of Payment Account", {"parent": mode_of_payment, "company": company}, "default_account")
+    if mop_acc and "HOLDING" in mop_acc.upper() and frappe.db.exists("Account", mop_acc) and not frappe.db.get_value("Account", mop_acc, "disabled"):
+        return mop_acc
 
+    st_clean = (station or "").strip()
+    mop_clean = (mode_of_payment or "").strip()
     candidates = []
-    if "KCB" in mop_upper:
-        if st_short:
-            candidates.append(f"KCB Cards Holding - {st_short} - {abbr}")
-        candidates.append(f"KCB Cards Holding Account - {abbr}")
-    elif "EQUITY" in mop_upper:
-        if st_short:
-            candidates.append(f"Equity Cards Holding - {st_short} - {abbr}")
-        candidates.append(f"Equity Cards Holding Account - {abbr}")
-    elif "RUBIS" in mop_upper:
-        candidates.append(f"Rubis Cards Holding Account - {abbr}")
-    elif "GALANA" in mop_upper:
-        candidates.append(f"Galana Cards Holding Account - {abbr}")
-    else:
-        mop_clean = (mode_of_payment or "").strip()
-        if st_short:
-            candidates.append(f"{mop_clean} Holding - {st_short} - {abbr}")
-        candidates.append(f"{mop_clean} Holding Account - {abbr}")
+    if st_clean:
+        candidates.append(f"{mop_clean} Holding Account - {st_clean} - {abbr}")
+        candidates.append(f"{mop_clean} Holding - {st_clean} - {abbr}")
+    candidates.append(f"{mop_clean} Holding Account - {abbr}")
 
     for candidate in candidates:
-        if candidate and frappe.db.exists("Account", candidate):
+        if candidate and frappe.db.exists("Account", candidate) and not frappe.db.get_value("Account", candidate, "disabled"):
             return candidate
     return None
 
@@ -155,7 +150,8 @@ class CustomerPayment(Document):
                 if not station and frappe.db.has_column("Customer", "station") and self.customer:
                     station = frappe.db.get_value("Customer", self.customer, "station")
                 if not station:
-                    station = frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "RUBIS POA PLACE"
+                    from fuel_management.fuel_management.station_utils import get_default_station
+                    station = get_default_station()
                 card_acc = get_card_holding_account_for_mop(self.mode_of_payment, station=station, company=company)
                 if card_acc:
                     debit_account = card_acc

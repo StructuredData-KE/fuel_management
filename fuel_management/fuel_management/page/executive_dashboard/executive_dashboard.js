@@ -518,6 +518,18 @@ function init_spa_ui(wrapper) {
                 $(wrapper).find('#inventory-station-select').html(optionsHtml);
                 $(wrapper).find('#exec-shorts-station-select').html(optionsHtml);
                 $(wrapper).find('#mvr-tracker-station-select').html(optionsHtml);
+
+                // Dynamically populate P&L station segmented tabs for any company's stations
+                let $pnlTabs = $(wrapper).find('#exec-pnl-station-tabs');
+                if ($pnlTabs.length) {
+                    let pnlHtml = `<button type="button" class="exec-pnl-station-btn active" data-station="" style="padding: 5px 14px; font-size: 12px; font-weight: 700; border: none; border-radius: 6px; background: #fff; color: #0284c7; box-shadow: 0 1px 2px rgba(0,0,0,0.06); cursor: pointer; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 14px;">domain</span> All Consolidated</button>`;
+                    (r.message || []).forEach(s => {
+                        let stVal = s.name || s.station_name || '';
+                        let stLbl = s.station_name || s.name || '';
+                        pnlHtml += `<button type="button" class="exec-pnl-station-btn" data-station="${frappe.utils.escape_html(stVal)}" style="padding: 5px 14px; font-size: 12px; font-weight: 600; border: none; border-radius: 6px; background: transparent; color: #64748b; cursor: pointer; display: flex; align-items: center; gap: 4px;"><span class="material-symbols-outlined" style="font-size: 14px;">local_gas_station</span> ${frappe.utils.escape_html(stLbl)}</button>`;
+                    });
+                    $pnlTabs.html(pnlHtml);
+                }
             }
         }
     });
@@ -1346,7 +1358,7 @@ function init_financials_tab(wrapper) {
 }
 
 function print_pnl_statement(wrapper) {
-    let company = $(wrapper).find('#exec-statement-company').text() || 'KILIBET INVESTMENT LTD';
+    let company = $(wrapper).find('#exec-statement-company').text() || (frappe.defaults.get_user_default('Company') || '');
     let period = $(wrapper).find('#exec-statement-period-dates').text() || $(wrapper).find('#exec-pnl-period').text() || '';
     let statementHtml = $(wrapper).find('#exec-pnl-formal-table').html();
 
@@ -5977,7 +5989,7 @@ function print_exec_shorts_report(wrapper) {
     let $w = $(wrapper);
     let start_date = $w.find('#exec-shorts-report-start').val() || '';
     let end_date = $w.find('#exec-shorts-report-end').val() || '';
-    let companyName = frappe.defaults.get_user_default("Company") || "KILIBET INVESTMENT LTD";
+    let companyName = frappe.defaults.get_user_default("Company") || (frappe.defaults.get_user_default('Company') || '');
 
     let totOpen = 0, totShort = 0, totPaid = 0, totClose = 0;
     let tableRowsHtml = '';
@@ -6095,7 +6107,7 @@ function print_exec_shorts_report(wrapper) {
 
 function print_exec_csa_statement(data) {
     if (!data) return;
-    let companyName = frappe.defaults.get_user_default("Company") || "KILIBET INVESTMENT LTD";
+    let companyName = frappe.defaults.get_user_default("Company") || (frappe.defaults.get_user_default('Company') || '');
 
     let txRowsHtml = '';
     (data.transactions || []).forEach(tx => {
@@ -6476,7 +6488,7 @@ function render_exec_deductions_schedule(wrapper, result) {
 
 function print_exec_deductions_schedule(result) {
     if (!result || !result.entries) return;
-    let companyName = frappe.defaults.get_user_default("Company") || "KILIBET INVESTMENT LTD";
+    let companyName = frappe.defaults.get_user_default("Company") || (frappe.defaults.get_user_default('Company') || '');
     let station = result.station || "RUBIS POA PLACE";
     let dateStr = frappe.datetime.str_to_user(result.clearance_date);
     
@@ -6833,7 +6845,7 @@ function print_exec_credits_schedule(result) {
     let entries = result.entries || [];
     let station = result.station || 'RUBIS POA PLACE';
     let dateStr = frappe.datetime.str_to_user(result.clearance_date);
-    let companyName = frappe.defaults.get_user_default("company") || "KILIBET INVESTMENT LTD";
+    let companyName = frappe.defaults.get_user_default("company") || (frappe.defaults.get_user_default('Company') || '');
     
     let rowsHtml = '';
     entries.forEach((e, idx) => {
@@ -6999,7 +7011,7 @@ function render_sidebar_account_modules(wrapper, selectedStation) {
                 let isCurrent = (activeTab === 'tab-cash-accounts' && acc.name === activeCashAcc);
                 if (acc.name === activeCashAcc) validCashFound = true;
 
-                let shortLabel = acc.label || acc.name.replace(' - KIL', '');
+                let shortLabel = acc.label || acc.name.replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
                 let balBadge = get_sidebar_balance_badge(acc.current_balance);
                 let fullBal = Number(acc.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
@@ -7042,7 +7054,7 @@ function render_sidebar_account_modules(wrapper, selectedStation) {
                 let isCurrent = (activeTab === 'tab-supplier-accounts' && acc.name === activeSuppAcc);
                 if (acc.name === activeSuppAcc) validSuppFound = true;
 
-                let shortLabel = acc.label || acc.name.replace(' - KIL', '');
+                let shortLabel = acc.label || acc.name.replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
                 let balBadge = get_sidebar_balance_badge(acc.current_balance);
                 let fullBal = Number(acc.current_balance || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
@@ -7268,7 +7280,7 @@ function load_exec_cash_accounts(wrapper) {
                 $(wrapper).find(`#exec-sidebar-cash-accounts .exec-nav-item[data-account="${data.account}"], #exec-sidebar-holding-accounts .exec-nav-item[data-account="${data.account}"]`).addClass('active');
 
                 // Update Header and Active Badge
-                let cleanName = (data.account || '').replace(' - KIL', '');
+                let cleanName = (data.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
                 let upperAcc = (data.account || '').toUpperCase();
                 let accountTypeLabel = (upperAcc.includes('HOLDING') || upperAcc.includes('TOP UP')) ? 'Holding Account' : 'Cash & Bank Account';
                 $(wrapper).find('#exec-ca-header-title').text(`${cleanName} (${accountTypeLabel})`);
@@ -7442,7 +7454,7 @@ function init_exec_transfer_history(wrapper, preselectAccount) {
     let opts = '<option value="">All Accounts</option>';
     allAccs.forEach(a => {
         let sel = (a.name === window.EXEC_TH_STATE.account) ? 'selected' : '';
-        opts += `<option value="${frappe.utils.escape_html(a.name)}" ${sel}>${frappe.utils.escape_html(a.label || a.name.replace(' - KIL', ''))}</option>`;
+        opts += `<option value="${frappe.utils.escape_html(a.name)}" ${sel}>${frappe.utils.escape_html(a.label || a.name.replace(/\s*-\s*[A-Z0-9]{2,6}$/, ''))}</option>`;
     });
     $accSel.html(opts);
     if (window.EXEC_TH_STATE.account) {
@@ -8339,7 +8351,7 @@ function load_exec_supplier_account(wrapper) {
                 $(wrapper).find(`#exec-sidebar-supplier-accounts .exec-nav-item[data-account="${data.account}"]`).addClass('active');
 
                 // Update Header and Active Badge
-                let cleanName = (data.account || '').replace(' - KIL', '');
+                let cleanName = (data.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
                 $(wrapper).find('#exec-supp-header-title').text(`${cleanName} (Supplier Account)`);
                 $(wrapper).find('#exec-supp-active-account-badge').text(data.account);
 
@@ -8732,7 +8744,7 @@ function load_exec_exp_options(wrapper) {
                 // Populate Account Filter
                 let accFilterHtml = '<option value="">All Payment Accounts</option>';
                 (opts.payment_accounts || []).forEach(pa => {
-                    accFilterHtml += `<option value="${pa.name}">${pa.name.replace(' - KIL', '')} (${pa.account_type})</option>`;
+                    accFilterHtml += `<option value="${pa.name}">${pa.name.replace(/\s*-\s*[A-Z0-9]{2,6}$/, '')} (${pa.account_type})</option>`;
                 });
                 $(wrapper).find('#exec-exp-account-filter').html(accFilterHtml);
 
@@ -8971,7 +8983,7 @@ function render_exec_exp_table(wrapper) {
         } else if (active_quick_filter === 'top_cat') {
             let topCat = window.EXEC_EXP_STATE.raw_data && window.EXEC_EXP_STATE.raw_data.summary && window.EXEC_EXP_STATE.raw_data.summary.top_category;
             if (topCat && topCat !== 'None') {
-                let cat = (r.expense_account || '').replace(' - KIL', '').trim();
+                let cat = (r.expense_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '').trim();
                 if (cat !== topCat && r.expense_account !== topCat) return false;
             }
         }
@@ -8995,8 +9007,8 @@ function render_exec_exp_table(wrapper) {
     filtered.forEach(r => {
         let amtStr = `KES ${Number(r.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
         let vLink = `<a href="/app/journal-entry/${r.voucher_no}" target="_blank" style="color: #2563eb; font-weight: 700; text-decoration: underline;">${r.voucher_no}</a>`;
-        let catShort = (r.expense_account || '').replace(' - KIL', '');
-        let paidShort = (r.paid_from_account || '').replace(' - KIL', '');
+        let catShort = (r.expense_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
+        let paidShort = (r.paid_from_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
         let escapedPayee = frappe.utils.escape_html(r.payee || '');
         let rawDesc = r.description || '';
         let escapedDesc = frappe.utils.escape_html(rawDesc);
@@ -9084,8 +9096,8 @@ function print_exec_exp_register(wrapper) {
     let rowsHtml = '';
     data.records.forEach(r => {
         let amtStr = Number(r.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
-        let catShort = (r.expense_account || '').replace(' - KIL', '');
-        let paidShort = (r.paid_from_account || '').replace(' - KIL', '');
+        let catShort = (r.expense_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
+        let paidShort = (r.paid_from_account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
 
         rowsHtml += `
             <tr>
@@ -9394,7 +9406,7 @@ function render_exec_bs_statement(wrapper, bs) {
         `;
 
         (grp.items || []).forEach(acc => {
-            let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
+            let accShort = (acc.account_name || acc.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
             let accEsc = frappe.utils.escape_html(acc.account || '');
@@ -9450,7 +9462,7 @@ function render_exec_bs_statement(wrapper, bs) {
         `;
 
         (grp.items || []).forEach(acc => {
-            let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
+            let accShort = (acc.account_name || acc.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
             let accEsc = frappe.utils.escape_html(acc.account || '');
@@ -9496,7 +9508,7 @@ function render_exec_bs_statement(wrapper, bs) {
 
     (bs.equity_groups || []).forEach(grp => {
         (grp.items || []).forEach(acc => {
-            let accShort = (acc.account_name || acc.account || '').replace(' - KIL', '');
+            let accShort = (acc.account_name || acc.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
             let amtStr = Number(acc.amount).toLocaleString('en-US', {minimumFractionDigits: 2});
             let pct = sum.total_assets ? ((acc.amount / sum.total_assets) * 100).toFixed(1) : '0.0';
             let accEsc = frappe.utils.escape_html(acc.account || '');
@@ -9642,7 +9654,7 @@ function render_exec_bs_statement(wrapper, bs) {
             <div style="background:#f8fafc; border-left:3px solid #0284c7; padding:12px 14px; margin:4px 12px 8px 32px; border-radius:0 8px 8px 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;">
                     <span style="font-size:11px; font-weight:800; color:#0369a1; text-transform:uppercase; letter-spacing:0.4px;">
-                        Station Breakdown — ${frappe.utils.escape_html((data.account_name || data.account || '').replace(' - KIL', ''))}
+                        Station Breakdown — ${frappe.utils.escape_html((data.account_name || data.account || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, ''))}
                     </span>
                     <span style="font-size:11px; color:#64748b; font-family:monospace;">Account Total: <strong>KES ${fmt(data.total)}</strong></span>
                 </div>
@@ -9813,7 +9825,7 @@ function print_exec_balance_sheet(wrapper) {
         return;
     }
 
-    let company = bs.company || 'KILIBET INVESTMENT LTD';
+    let company = bs.company || (frappe.defaults.get_user_default('Company') || '');
     let dateStr = bs.as_on_date_formatted || bs.as_on_date;
     let statementHtml = $(wrapper).find('#exec-bs-formal-table').html();
 
@@ -12472,7 +12484,7 @@ function render_purchases_reconciliation_table(wrapper) {
         let itemsHtml = '';
         if (p.items && p.items.length > 0) {
             p.items.forEach(it => {
-                let itName = (it.item || '').replace(' - KIL', '');
+                let itName = (it.item || '').replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
                 let qty = (it.quantity || 0).toLocaleString('en-KE', { maximumFractionDigits: 0 });
                 let cost = (it.unit_cost || 0).toFixed(2);
                 itemsHtml += `<span class="badge" style="background:#eff6ff; color:#1e40af; border:1px solid #bfdbfe; font-size:11px; padding:2px 6px; margin:2px; display:inline-block; border-radius:4px;">${qty}L ${itName} @ ${cost}</span>`;
@@ -12488,7 +12500,7 @@ function render_purchases_reconciliation_table(wrapper) {
 
         // Target Supplier Account Badge
         let targetAccLabel = p.reconciled_account || 'RUBIS A/C - KIL';
-        let accClean = targetAccLabel.replace(' - KIL', '');
+        let accClean = targetAccLabel.replace(/\s*-\s*[A-Z0-9]{2,6}$/, '');
         let targetAccBadge = `<span class="badge" style="background:#fffbeb; color:#92400e; border:1px solid #fde68a; font-weight:700; font-size:11px; padding:3px 7px; border-radius:6px;">${accClean}</span>`;
 
         // Action Column
