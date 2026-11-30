@@ -503,49 +503,51 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
         WHERE posting_date >= %s AND posting_date <= %s
     """, (from_date, to_date)))
 
-    def attribute_entry(r):
-        cc = (r.get('cost_center') or '').upper()
-        if "GALANA" in cc:
+    def detect_station_from_text(txt):
+        u = (txt or "").upper()
+        if not u:
+            return None
+        if "LITEIN" in u:
+            return "RUBIS LITEIN"
+        if "GALANA" in u:
             return "Galana Annex"
-        if "RUBIS" in cc or "POA" in cc:
+        if "POA" in u or "RUBIS" in u:
             return "RUBIS POA PLACE"
+        return None
 
-        acc_str = (r['account'] + " " + (r.get('account_name') or '')).upper()
+    def attribute_entry(r):
+        st = detect_station_from_text(r.get('cost_center'))
+        if st:
+            return st
+
+        acc_str = (r['account'] + " " + (r.get('account_name') or ''))
         v_no = r.get('voucher_no') or ""
         v_type = r.get('voucher_type') or ""
         rem = (r.get('remarks') or '').upper()
 
-        if "GALANA" in acc_str:
-            return "Galana Annex"
-        if "RUBIS" in acc_str:
-            return "RUBIS POA PLACE"
+        st = detect_station_from_text(acc_str)
+        if st:
+            return st
         if v_type == "Stock Reconciliation" and v_no in sr_warehouses:
-            sr_info = (sr_warehouses[v_no] or "").upper()
-            if "GALANA" in sr_info:
-                return "Galana Annex"
-            elif "RUBIS" in sr_info or "POA" in sr_info:
-                return "RUBIS POA PLACE"
+            st = detect_station_from_text(sr_warehouses[v_no])
+            if st:
+                return st
         if v_type == "Stock Entry" and v_no in se_warehouses:
-            se_info = se_warehouses[v_no].upper()
-            if "GALANA" in se_info:
-                return "Galana Annex"
-            elif "RUBIS" in se_info or "POA" in se_info:
-                return "RUBIS POA PLACE"
+            st = detect_station_from_text(se_warehouses[v_no])
+            if st:
+                return st
         if v_type == "Purchase Invoice" and v_no in pi_warehouses:
-            pi_info = (pi_warehouses[v_no] or "").upper()
-            if "GALANA" in pi_info:
-                return "Galana Annex"
-            elif "RUBIS" in pi_info or "POA" in pi_info:
-                return "RUBIS POA PLACE"
+            st = detect_station_from_text(pi_warehouses[v_no])
+            if st:
+                return st
         if v_type == "Journal Entry":
             j_rem = (jv_remarks.get(v_no) or rem).upper()
             for sh_name, sh_st in shift_stations.items():
                 if sh_name.upper() in j_rem or sh_name.upper() in rem:
                     return sh_st
-            if "GALANA" in j_rem:
-                return "Galana Annex"
-            elif "RUBIS" in j_rem:
-                return "RUBIS POA PLACE"
+            st = detect_station_from_text(j_rem)
+            if st:
+                return st
         return None
 
     income_items = []
@@ -569,10 +571,8 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
                 if assigned_st.lower() != station.lower():
                     continue
             else:
-                if "galana" in station.lower():
+                if station.lower() != "rubis poa place":
                     continue
-                elif "rubis" in station.lower():
-                    pass
 
         acc = r['account']
         if acc not in accounts_agg:
@@ -593,10 +593,15 @@ def get_pnl_summary(from_date=None, to_date=None, company=None, station=None):
     
     wh_pattern = None
     if station:
-        if "galana" in station.lower():
+        st_low = station.lower()
+        if "litein" in st_low:
+            wh_pattern = "%LITEIN%"
+        elif "galana" in st_low:
             wh_pattern = "%Galana%"
-        elif "rubis" in station.lower() or "poa" in station.lower():
+        elif "poa" in st_low or "rubis" in st_low:
             wh_pattern = "%POA%"
+        else:
+            wh_pattern = f"%{station}%"
 
     # 1. Stock Entry Details (Fuel vs Lubes)
     if wh_pattern:
@@ -1108,6 +1113,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
         u = (txt or "").upper()
         if not u:
             return None
+        if "LITEIN" in u:
+            return "Rubis Litein"
         if "GALANA" in u:
             return "Galana Annex"
         if "RUBIS" in u or "POA" in u:
@@ -1118,6 +1125,8 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
         if not st:
             return None
         u = str(st).upper()
+        if "LITEIN" in u:
+            return "Rubis Litein"
         if "GALANA" in u:
             return "Galana Annex"
         if "RUBIS" in u or "POA" in u:
@@ -1165,7 +1174,7 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             ORDER BY SUM(sle.stock_value_difference) DESC
         """, (as_on_date, company, company, company), as_dict=True)
 
-        station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Shared / Unallocated": 0.0}
+        station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Rubis Litein": 0.0, "Shared / Unallocated": 0.0}
         details = []
         sle_sum = 0.0
 
@@ -1192,7 +1201,7 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             })
 
         stations = []
-        for st_name in ("Rubis Poa Place", "Galana Annex", "Shared / Unallocated"):
+        for st_name in ("Rubis Poa Place", "Galana Annex", "Rubis Litein", "Shared / Unallocated"):
             amt = round(station_totals[st_name], 2)
             if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
                 continue
@@ -1335,7 +1344,7 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
 
         return "Shared / Unallocated"
 
-    station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Shared / Unallocated": 0.0}
+    station_totals = {"Rubis Poa Place": 0.0, "Galana Annex": 0.0, "Rubis Litein": 0.0, "Shared / Unallocated": 0.0}
     has_parties = any(r.get("party") for r in gl_entries)
     party_agg = {}   # (party_label, station) -> amount
     vtype_agg = {}   # (voucher_type, station) -> amount
@@ -1361,7 +1370,7 @@ def get_balance_sheet_account_breakdown(account, as_on_date=None, company=None):
             vtype_agg[key] = vtype_agg.get(key, 0.0) + amt
 
     stations = []
-    for st_name in ("Rubis Poa Place", "Galana Annex", "Shared / Unallocated"):
+    for st_name in ("Rubis Poa Place", "Galana Annex", "Rubis Litein", "Shared / Unallocated"):
         amt = round(station_totals[st_name], 2)
         if st_name == "Shared / Unallocated" and abs(amt) <= 0.01:
             continue
@@ -2604,7 +2613,9 @@ def get_executive_accounts(station=None):
         }
 
         # Determine station association
-        if "GALANA" in upper_name:
+        if "LITEIN" in upper_name:
+            item["station"] = "RUBIS LITEIN"
+        elif "GALANA" in upper_name:
             item["station"] = "Galana Annex"
         elif (
             "RUBIS" in upper_name

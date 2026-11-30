@@ -854,7 +854,11 @@ class Shift(Document):
                         "user_remark": f"Clear RTT: {rtt.volume_returned}L"
                     })
                 
-        # G. Non-Cash Customer Payments -> Card payments go to Cards Holding; others go to Payments Holding
+        # G. Customer Payments clearing:
+        #    - M-Pesa payments are ALREADY counted in the shift's M-Pesa Till totals -> skip to avoid double-crediting Shift Control.
+        #    - Cash payments are collected separately from pump CSA cash drops -> DR Shift Main Cash / CR Shift Control.
+        #    - Card payments -> DR station Cards Holding Account / CR Shift Control.
+        #    - Other non-cash (Bank/Cheque/EFT) -> DR station Payments Holding Account / CR Shift Control.
         from fuel_management.fuel_management.doctype.customer_payment.customer_payment import (
             get_or_create_payments_holding_account,
             get_card_holding_account_for_mop,
@@ -863,9 +867,20 @@ class Shift(Document):
         for cp in customer_payments:
             cp_doc = frappe.get_doc("Customer Payment", cp.name)
             cp_amt = flt(cp_doc.amount, 2)
-            if "CASH" not in (cp_doc.mode_of_payment or "").upper() and cp_amt > 0:
-                cust_display = frappe.db.get_value("Customer", cp_doc.customer, "customer_name") or cp_doc.customer
-                ref_str = f" (Ref: {cp_doc.trans_no})" if cp_doc.trans_no else ""
+            if cp_amt <= 0:
+                continue
+            mop_upper = (cp_doc.mode_of_payment or "").upper()
+            # M-Pesa customer payments are already captured in the M-Pesa Tills total
+            if "MPESA" in mop_upper or "M-PESA" in mop_upper:
+                continue
+
+            cust_display = frappe.db.get_value("Customer", cp_doc.customer, "customer_name") or cp_doc.customer
+            ref_str = f" (Ref: {cp_doc.trans_no})" if cp_doc.trans_no else ""
+
+            if "CASH" in mop_upper:
+                holding_account = station_doc.cash_account
+                dr_remark = f"[CASH_CP:{cp_doc.name}] Cash Customer Payment: {cust_display}{ref_str}"
+            else:
                 card_holding_acc = get_card_holding_account_for_mop(cp_doc.mode_of_payment, station=self.station, company=company)
                 if card_holding_acc:
                     holding_account = card_holding_acc
@@ -873,16 +888,17 @@ class Shift(Document):
                 else:
                     holding_account = get_or_create_payments_holding_account(station=self.station, company=company)
                     dr_remark = f"[CP_HOLDING:{cp_doc.name}] Customer Payment: {cust_display} via {cp_doc.mode_of_payment}{ref_str}"
-                je.append("accounts", {
-                    "account": holding_account,
-                    "debit_in_account_currency": cp_amt,
-                    "user_remark": dr_remark
-                })
-                je.append("accounts", {
-                    "account": station_doc.shift_control_account,
-                    "credit_in_account_currency": cp_amt,
-                    "user_remark": f"Clear Customer Payment for {cust_display}{ref_str}"
-                })
+
+            je.append("accounts", {
+                "account": holding_account,
+                "debit_in_account_currency": cp_amt,
+                "user_remark": dr_remark
+            })
+            je.append("accounts", {
+                "account": station_doc.shift_control_account,
+                "credit_in_account_currency": cp_amt,
+                "user_remark": f"Clear Customer Payment for {cust_display}{ref_str}"
+            })
 
         if len(je.accounts) > 0:
             # Check for any rounding fractional differences and balance on shift control account

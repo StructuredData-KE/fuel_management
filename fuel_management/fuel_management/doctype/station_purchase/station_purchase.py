@@ -14,9 +14,11 @@ def get_or_create_creditors_holding_account(station=None, company=None):
     st_label = "General"
     if station:
         st_u = str(station).upper()
-        if "GALANA" in st_u:
+        if "LITEIN" in st_u:
+            st_label = "RUBIS LITEIN"
+        elif "GALANA" in st_u:
             st_label = "Galana Annex"
-        elif "RUBIS" in st_u or "POA" in st_u:
+        elif "POA" in st_u or "RUBIS" in st_u:
             st_label = "Rubis Poa Place"
         else:
             st_label = str(station).strip()
@@ -268,9 +270,13 @@ class StationPurchase(Document):
                 "expense_account": expense_account
             })
         
-        # Attach VAT / Taxes to credit Supplier for full gross amount and debit VAT Control Account
+        # Attach VAT / Taxes to credit Supplier for full gross amount and debit station-specific VAT Control Account
         if total_vat_amount > 0:
-            vat_account = frappe.db.get_value("Account", {"company": company, "account_name": ["like", "%VAT Control%"], "is_group": 0}, "name")
+            vat_account = None
+            if station and frappe.db.exists("Fuel Station", station):
+                vat_account = frappe.db.get_value("Fuel Station", station, "vat_control_account")
+            if not vat_account:
+                vat_account = frappe.db.get_value("Account", {"company": company, "account_name": ["like", "%VAT Control%"], "is_group": 0}, "name")
             if not vat_account:
                 vat_account = frappe.db.get_value("Account", {"company": company, "account_name": ["like", "%VAT%"], "is_group": 0}, "name")
             if not vat_account:

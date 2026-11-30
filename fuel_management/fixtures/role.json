@@ -1,0 +1,41 @@
+[
+ {
+  "desk_access": 1,
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Role",
+  "home_page": null,
+  "is_custom": 0,
+  "modified": "2026-07-11 17:03:36.409282",
+  "name": "Fleet Manager",
+  "restrict_to_domain": null,
+  "role_name": "Fleet Manager",
+  "two_factor_auth": 0
+ },
+ {
+  "desk_access": 1,
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Role",
+  "home_page": null,
+  "is_custom": 0,
+  "modified": "2026-07-25 23:08:57.639085",
+  "name": "CSA",
+  "restrict_to_domain": null,
+  "role_name": "CSA",
+  "two_factor_auth": 0
+ },
+ {
+  "desk_access": 1,
+  "disabled": 0,
+  "docstatus": 0,
+  "doctype": "Role",
+  "home_page": null,
+  "is_custom": 0,
+  "modified": "2026-07-25 23:08:57.741442",
+  "name": "Fuel Manager",
+  "restrict_to_domain": null,
+  "role_name": "Fuel Manager",
+  "two_factor_auth": 0
+ }
+]

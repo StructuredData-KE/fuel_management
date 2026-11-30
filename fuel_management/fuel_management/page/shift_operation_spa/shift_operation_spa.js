@@ -2923,29 +2923,59 @@ function load_dropdowns(wrapper) {
                     // No closed shifts exist for this station: default to today
                     $w.find('#previous-shift-badge').addClass('hidden');
                     $w.find('#input-shift-date').val(frappe.datetime.get_today());
-                    if (templates && templates.length > 0) {
-                        $w.find('#select-shift-template').val(templates[0].name);
+                    let scoped = get_station_shift_templates(station, templates);
+                    if (scoped && scoped.length > 0) {
+                        $w.find('#select-shift-template').val(scoped[0].name);
                     }
                 }
             });
         }
 
         if (window.SHIFT_TEMPLATES && window.SHIFT_TEMPLATES.length > 0) {
+            render_shift_templates_for_station(station, $w);
             apply_prediction(window.SHIFT_TEMPLATES);
         } else {
             frappe.call({
                 method: "frappe.client.get_list",
                 args: {
                     doctype: "Fuel Shift Template",
-                    fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date"]
+                    fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station"]
                 },
                 callback: function(res) {
                     if (res.message) {
                         window.SHIFT_TEMPLATES = res.message;
+                        render_shift_templates_for_station(station, $w);
                         apply_prediction(window.SHIFT_TEMPLATES);
                     }
                 }
             });
+        }
+    }
+
+    function get_station_shift_templates(station, templates) {
+        let all = templates || window.SHIFT_TEMPLATES || [];
+        if (station) {
+            let stationSpecific = all.filter(t => t.station === station);
+            if (stationSpecific.length > 0) return stationSpecific;
+        }
+        let shared = all.filter(t => !t.station);
+        return shared.length > 0 ? shared : all;
+    }
+
+    function render_shift_templates_for_station(station, $w) {
+        let scoped = get_station_shift_templates(station, window.SHIFT_TEMPLATES);
+        let currentVal = $w.find('#select-shift-template').val();
+        let options = '<option value="">Select Template...</option>';
+        scoped.forEach(t => {
+            options += `<option value="${t.name}">${t.name} (${t.start_time} - ${t.end_time})</option>`;
+        });
+        $w.find('#select-shift-template').html(options);
+        if (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.shift_template) {
+            $w.find('#select-shift-template').val(window.ACTIVE_SHIFT.shift_template);
+        } else if (currentVal && scoped.some(t => t.name === currentVal)) {
+            $w.find('#select-shift-template').val(currentVal);
+        } else if (scoped.length > 0) {
+            $w.find('#select-shift-template').val(scoped[0].name);
         }
     }
 
@@ -2954,34 +2984,42 @@ function load_dropdowns(wrapper) {
         method: "frappe.client.get_list",
         args: {
             doctype: "Fuel Shift Template",
-            fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date"]
+            fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station"]
         },
         callback: function(r) {
             if(r.message) {
                 window.SHIFT_TEMPLATES = r.message;
-                let currentVal = $(wrapper).find('#select-shift-template').val();
-                let options = '<option value="">Select Template...</option>';
-                r.message.forEach(t => {
-                    options += `<option value="${t.name}">${t.name} (${t.start_time} - ${t.end_time})</option>`;
-                });
-                $(wrapper).find('#select-shift-template').html(options);
-
-                if (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.shift_template) {
-                    $(wrapper).find('#select-shift-template').val(window.ACTIVE_SHIFT.shift_template);
-                } else if (currentVal) {
-                    $(wrapper).find('#select-shift-template').val(currentVal);
-                } else {
-                    let curStation = $(wrapper).find('#navbar-select-station').val() || $(wrapper).find('#select-station').val();
-                    if (curStation) {
-                        predict_next_shift_for_station(curStation, $(wrapper));
-                    }
+                let curStation = $(wrapper).find('#navbar-select-station').val() || $(wrapper).find('#select-station').val() || (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station);
+                render_shift_templates_for_station(curStation, $(wrapper));
+                if (!(window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.shift_template) && curStation) {
+                    predict_next_shift_for_station(curStation, $(wrapper));
                 }
             }
         }
     });
 
+    function toggle_greasing_for_station(station, $w) {
+        if (!station) return;
+        frappe.db.get_value("Fuel Station", station, "enable_greasing").then(r => {
+            let val = r && r.message ? r.message.enable_greasing : 1;
+            let enabled = (val === undefined || val === null) ? 1 : cint(val);
+            if (enabled) {
+                $w.find('.nav-item[data-target="tab-greasing"]').show();
+            } else {
+                $w.find('.nav-item[data-target="tab-greasing"]').hide();
+                if ($w.find('#tab-greasing').hasClass('active')) {
+                    $w.find('.nav-item[data-target="tab-home"]').click();
+                }
+            }
+        });
+    }
+
     function load_station_pumps_and_csas(station) {
         if (!station) return;
+        toggle_greasing_for_station(station, $(wrapper));
+        if (window.SHIFT_TEMPLATES && window.SHIFT_TEMPLATES.length > 0) {
+            render_shift_templates_for_station(station, $(wrapper));
+        }
 
         // 1. Fetch Pump Groups specifically for this station
         frappe.call({
@@ -6288,6 +6326,52 @@ function render_topups($wrapper) {
 // TOTAL INVENTORY STATUS MODULE
 // =========================================================
 
+function apply_inventory_filters($wrapper) {
+    let searchVal = ($wrapper.find('#inventory-search').val() || '').toLowerCase().trim();
+    let activeCat = $wrapper.find('#inv-category-pills .inv-pill-btn.active').data('cat') || 'all';
+    let activeStatus = $wrapper.find('#inv-status-filters .inv-status-pill.active').data('status') || 'all';
+
+    let visibleCount = 0;
+    let totalCount = 0;
+
+    $wrapper.find('#list-inventory-status tr.row-group-header').each(function() {
+        let $group = $(this);
+        let groupKey = $group.data('group') || '';
+        let isCollapsed = $group.hasClass('group-collapsed');
+        let $rows = $group.nextUntil('.row-group-header', 'tr.data-row');
+        let groupVisible = 0;
+
+        $rows.each(function() {
+            totalCount++;
+            let $r = $(this);
+            let text = $r.find('.th-product').text().toLowerCase();
+            let cl = parseFloat($r.data('cl')) || 0;
+            let moved = parseInt($r.data('moved'), 10) || 0;
+
+            let matchSearch = !searchVal || text.includes(searchVal);
+            let matchCat = (activeCat === 'all') || (groupKey === activeCat);
+            let matchStatus = true;
+            if (activeStatus === 'in') matchStatus = cl > 0;
+            else if (activeStatus === 'low') matchStatus = (cl > 0 && cl <= 5);
+            else if (activeStatus === 'out') matchStatus = cl <= 0;
+            else if (activeStatus === 'moved') matchStatus = moved === 1;
+
+            let matched = matchSearch && matchCat && matchStatus;
+            if (matched) groupVisible++;
+            $r.toggle(matched && !isCollapsed);
+        });
+
+        if (groupVisible === 0) {
+            $group.hide();
+        } else {
+            $group.show();
+            visibleCount += groupVisible;
+        }
+    });
+
+    $wrapper.find('#inv-showing-counter').text(`Showing ${visibleCount} of ${totalCount} items`);
+}
+
 function render_inventory_status($wrapper) {
     if(!window.ACTIVE_SHIFT || !window.ACTIVE_SHIFT.station) return;
     
@@ -6303,60 +6387,28 @@ function render_inventory_status($wrapper) {
     });
 
     $wrapper.find('#inventory-search').off('input').on('input', function() {
-        let val = $(this).val().toLowerCase();
-        $wrapper.find('#list-inventory-status tr.data-row').each(function() {
-            let text = $(this).find('.th-product').text().toLowerCase();
-            $(this).toggle(text.includes(val));
-        });
-        
-        $wrapper.find('#list-inventory-status tr.row-group-header').each(function() {
-            let $group = $(this);
-            let $rows = $group.nextUntil('.row-group-header', 'tr.data-row');
-            if ($rows.filter(':visible').length === 0) {
-                $group.hide();
-            } else {
-                $group.show();
-            }
-        });
+        apply_inventory_filters($wrapper);
     });
-    
-    // Zoom Controls
-    let currentZoom = parseFloat($wrapper.find('.inventory-report-wrapper').css('--table-scale')) || 1.0;
-    
-    $wrapper.find('#btn-zoom-in').off('click').on('click', function() {
-        if(currentZoom < 1.5) {
-            currentZoom += 0.1;
-            updateZoom();
-        }
+
+    // Stock Status Filter Pills
+    $wrapper.find('#inv-status-filters .inv-status-pill').off('click').on('click', function() {
+        $wrapper.find('#inv-status-filters .inv-status-pill').removeClass('active');
+        $(this).addClass('active');
+        apply_inventory_filters($wrapper);
     });
-    
-    $wrapper.find('#btn-zoom-out').off('click').on('click', function() {
-        if(currentZoom > 0.5) {
-            currentZoom -= 0.1;
-            updateZoom();
-        }
+
+    // Clickable KPI Chips -> Quick Status Filter
+    $wrapper.find('.inv-metric-chip[data-quick-status]').off('click').on('click', function() {
+        let st = $(this).data('quick-status');
+        $wrapper.find(`#inv-status-filters .inv-status-pill[data-status="${st}"]`).click();
     });
-    
-    $wrapper.find('#btn-zoom-reset').off('click').on('click', function() {
-        currentZoom = 1.0;
-        updateZoom();
-    });
-    
-    function updateZoom() {
-        $wrapper.find('.inventory-report-wrapper').css('--table-scale', currentZoom.toFixed(1));
-        $wrapper.find('#zoom-level').text(Math.round(currentZoom * 100) + '%');
-    }
-    
+
     // Compact Mode Toggle
     $wrapper.find('#toggle-compact').off('change').on('change', function() {
-        if($(this).is(':checked')) {
-            $wrapper.find('.inventory-report-wrapper').addClass('compact-mode');
-        } else {
-            $wrapper.find('.inventory-report-wrapper').removeClass('compact-mode');
-        }
+        $wrapper.find('.inventory-report-wrapper').toggleClass('compact-mode', $(this).is(':checked'));
     });
-    
-    // Collapse Columns
+
+    // Collapse / Expand Opening or Closing Store/Forecourt Columns
     $wrapper.find('.collapse-icon').off('click').on('click', function() {
         let target = $(this).data('target');
         let table = $wrapper.find('.inventory-report-table');
@@ -6369,7 +6421,7 @@ function render_inventory_status($wrapper) {
             $wrapper.find('#th-' + target + '-group').attr('colspan', 3);
         } else {
             table.addClass('collapsed-' + target);
-            $btn.html('<span class="pill-sym">&#43;</span> Breakdown');
+            $btn.html('<span class="pill-sym">&#43;</span> Split');
             $wrapper.find('#th-' + target + '-group').attr('colspan', 1);
         }
     });
@@ -6454,75 +6506,153 @@ function fetch_inventory_report($wrapper) {
                 let total_skus = 0;
                 let total_opening = 0;
                 let total_sales = 0;
+                let total_purchases = 0;
                 let total_closing = 0;
+                let total_cl_fc = 0;
+                let total_cl_store = 0;
                 let total_negatives = 0;
+                let cnt_in = 0, cnt_low = 0, cnt_out = 0, cnt_moved = 0;
 
                 function fmt_qty(val, type) {
                     let n = parseFloat(val) || 0;
                     if (n === 0) return '<span class="cell-zero">0</span>';
                     if (n < 0) return `<span class="cell-negative">${n.toLocaleString('en-US')}</span>`;
-                    if (type === 'sale') return `<span class="cell-sale">${n.toLocaleString('en-US')}</span>`;
+                    if (type === 'sale') return `<span class="cell-sale">&minus;${n.toLocaleString('en-US')}</span>`;
                     if (type === 'purchase') return `<span class="cell-purchase">+${n.toLocaleString('en-US')}</span>`;
-                    if (type === 'closing') return `<span class="cell-positive-stock">${n.toLocaleString('en-US')}</span>`;
-                    return `<span style="font-family: monospace; font-weight: 600; color: #334155;">${n.toLocaleString('en-US')}</span>`;
+                    return `<span style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; color: #334155;">${n.toLocaleString('en-US')}</span>`;
                 }
-                
-                sort_stock_groups(Object.keys(data)).forEach(group => {
-                    let itemsInGroup = data[group] || [];
-                    // Group Header
+
+                function fmt_closing_badge(cl_total, cl_fc, cl_st) {
+                    let n = parseFloat(cl_total) || 0;
+                    let fc = parseFloat(cl_fc) || 0;
+                    let st = parseFloat(cl_st) || 0;
+                    let badge = '';
+                    if (n < 0) {
+                        badge = `<span class="cell-negative">${n.toLocaleString('en-US')}</span>`;
+                    } else if (n === 0) {
+                        badge = `<span class="stock-pill stock-out">0</span>`;
+                    } else if (n <= 5) {
+                        badge = `<span class="stock-pill stock-low" title="Low stock (1–5)">${n.toLocaleString('en-US')}</span>`;
+                    } else {
+                        badge = `<span class="stock-pill stock-healthy">${n.toLocaleString('en-US')}</span>`;
+                    }
+                    let split = `<span class="stock-split-mini">FC ${fc.toLocaleString('en-US')} &middot; ST ${st.toLocaleString('en-US')}</span>`;
+                    return badge + split;
+                }
+
+                let sortedGroups = sort_stock_groups(Object.keys(data));
+                let catPillsHtml = `<button type="button" class="inv-pill-btn active" data-cat="all">All Categories <span class="pill-count" id="cnt-cat-all">0</span></button>`;
+
+                sortedGroups.forEach(group => {
+                    let itemsInGroup = sort_stock_items(data[group] || []);
+                    let grpClosing = itemsInGroup.reduce((s, r) => s + (parseFloat(r.cl_total) || 0), 0);
+                    let grpSales = itemsInGroup.reduce((s, r) => s + (parseFloat(r.sales) || 0), 0);
+                    let grpEsc = frappe.utils.escape_html(group);
+
+                    catPillsHtml += `<button type="button" class="inv-pill-btn" data-cat="${grpEsc}">${grpEsc.toUpperCase()} <span class="pill-count">${itemsInGroup.length}</span></button>`;
+
+                    // Collapsible Group Header with Summary Badges
                     html += `
-                        <tr class="row-group-header">
+                        <tr class="row-group-header" data-group="${grpEsc}">
                             <td colspan="12">
-                                <div style="display: flex; align-items: center; justify-content: space-between;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                                     <div style="display: flex; align-items: center; gap: 8px;">
-                                        <span style="color: #2563eb;">📦</span>
-                                        <span style="font-weight: 800; font-size: 0.82rem; letter-spacing: 0.05em; color: #0f172a;">${group.toUpperCase()}</span>
+                                        <span class="inv-group-chevron">&#9662;</span>
+                                        <span style="font-weight: 800; font-size: 0.82rem; letter-spacing: 0.05em; color: #0f172a;">${grpEsc.toUpperCase()}</span>
+                                        <span style="font-size: 0.7rem; font-weight: 700; background: #e2e8f0; color: #475569; padding: 2px 8px; border-radius: 999px;">${itemsInGroup.length} SKUs</span>
                                     </div>
-                                    <span style="font-size: 0.72rem; font-weight: 700; background: #e2e8f0; color: #475569; padding: 2px 8px; border-radius: 999px;">${itemsInGroup.length} items</span>
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        ${grpSales > 0 ? `<span style="font-size: 0.72rem; font-weight: 700; background: #fef3c7; color: #b45309; padding: 2px 9px; border-radius: 999px;">Sales: ${grpSales.toLocaleString('en-US')}</span>` : ''}
+                                        <span style="font-size: 0.72rem; font-weight: 800; background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; padding: 2px 10px; border-radius: 999px;">Balance: ${grpClosing.toLocaleString('en-US')}</span>
+                                    </div>
                                 </div>
                             </td>
                         </tr>
                     `;
-                    
-                    sort_stock_items(itemsInGroup).forEach(row => {
+
+                    itemsInGroup.forEach(row => {
+                        let op_t = parseFloat(row.op_total || 0);
+                        let cl_t = parseFloat(row.cl_total || 0);
+                        let cl_fc = parseFloat(row.cl_forecourt || 0);
+                        let cl_st = parseFloat(row.cl_store || 0);
+                        let sl = parseFloat(row.sales || 0);
+                        let pu = parseFloat(row.purchases || 0);
+                        let bi = parseFloat(row.borrowed_in || 0);
+                        let bo = parseFloat(row.borrowed_out || 0);
+                        let hasMoved = (sl !== 0 || pu !== 0 || bi !== 0 || bo !== 0) ? 1 : 0;
+
                         total_skus++;
-                        total_opening += parseFloat(row.op_total || 0);
-                        total_sales += parseFloat(row.sales || 0);
-                        total_closing += parseFloat(row.cl_total || 0);
-                        if (parseFloat(row.cl_total || 0) < 0) total_negatives++;
+                        total_opening += op_t;
+                        total_sales += sl;
+                        total_purchases += pu;
+                        total_closing += cl_t;
+                        total_cl_fc += cl_fc;
+                        total_cl_store += cl_st;
+                        if (cl_t < 0) total_negatives++;
+                        if (cl_t > 0) cnt_in++;
+                        if (cl_t > 0 && cl_t <= 5) cnt_low++;
+                        if (cl_t <= 0) cnt_out++;
+                        if (hasMoved) cnt_moved++;
 
                         if(!unique_items.includes(row.item_code) && row.item_group !== 'FUEL') {
                             unique_items.push(row.item_code);
                             item_opts += `<option data-value="${row.item_code}" value="${row.item_name} (${row.item_code})"></option>`;
                         }
-                        
+
                         html += `
-                            <tr class="data-row">
-                                <td class="sticky-col th-no">${no++}</td>
-                                <td class="sticky-col th-product">${row.item_name} ${row.item_code !== row.item_name ? `<span style="font-size: 0.72rem; color: #64748b; font-weight: normal; font-family: monospace;">(${row.item_code})</span>` : ''}</td>
+                            <tr class="data-row" data-group="${grpEsc}" data-cl="${cl_t}" data-moved="${hasMoved}">
+                                <td class="th-no">${no++}</td>
+                                <td class="th-product">${frappe.utils.escape_html(row.item_name)} ${row.item_code !== row.item_name ? `<span style="font-size: 0.72rem; color: #64748b; font-weight: 500; font-family: monospace;">(${frappe.utils.escape_html(row.item_code)})</span>` : ''}</td>
                                 
-                                <td class="col-op text-center" style="text-align: center;">${fmt_qty(row.op_store)}</td>
-                                <td class="col-op text-center" style="text-align: center;">${fmt_qty(row.op_forecourt)}</td>
-                                <td class="col-op-total" style="text-align: center;">${fmt_qty(row.op_total)}</td>
+                                <td class="col-op" style="text-align: center;">${fmt_qty(row.op_store)}</td>
+                                <td class="col-op" style="text-align: center;">${fmt_qty(row.op_forecourt)}</td>
+                                <td class="col-op-total" style="text-align: center;">${fmt_qty(op_t)}</td>
                                 
-                                <td class="text-center" style="text-align: center;">${fmt_qty(row.purchases, 'purchase')}</td>
-                                <td class="text-center" style="text-align: center;">${fmt_qty(row.sales, 'sale')}</td>
-                                <td class="text-center" style="text-align: center;">${fmt_qty(row.borrowed_in)}</td>
-                                <td class="text-center col-trans-last" style="text-align: center;">${fmt_qty(row.borrowed_out)}</td>
+                                <td style="text-align: center;">${fmt_qty(pu, 'purchase')}</td>
+                                <td style="text-align: center;">${fmt_qty(sl, 'sale')}</td>
+                                <td style="text-align: center;">${fmt_qty(bi)}</td>
+                                <td class="col-trans-last" style="text-align: center;">${fmt_qty(bo)}</td>
                                 
-                                <td class="col-cl text-center" style="text-align: center;">${fmt_qty(row.cl_store)}</td>
-                                <td class="col-cl text-center" style="text-align: center;">${fmt_qty(row.cl_forecourt)}</td>
-                                <td class="col-cl-total" style="text-align: center;">${fmt_qty(row.cl_total, 'closing')}</td>
+                                <td class="col-cl" style="text-align: center;">${fmt_qty(cl_st)}</td>
+                                <td class="col-cl" style="text-align: center;">${fmt_qty(cl_fc)}</td>
+                                <td class="col-cl-total" style="text-align: center;">${fmt_closing_badge(cl_t, cl_fc, cl_st)}</td>
                             </tr>
                         `;
                     });
                 });
 
-                // Update Metric Chips
+                // Render Category Pills & Counts
+                $wrapper.find('#inv-category-pills').html(catPillsHtml);
+                $wrapper.find('#cnt-cat-all').text(total_skus);
+                $wrapper.find('#inv-category-bar').show();
+
+                $wrapper.find('#inv-category-pills .inv-pill-btn').off('click').on('click', function() {
+                    $wrapper.find('#inv-category-pills .inv-pill-btn').removeClass('active');
+                    $(this).addClass('active');
+                    apply_inventory_filters($wrapper);
+                });
+
+                // Update Status Pill Counts
+                $wrapper.find('#cnt-status-in').text(cnt_in);
+                $wrapper.find('#cnt-status-low').text(cnt_low);
+                $wrapper.find('#cnt-status-out').text(cnt_out);
+                $wrapper.find('#cnt-status-moved').text(cnt_moved);
+
+                // Update Metric KPI Cards
                 $wrapper.find('#metric-inv-skus').text(total_skus.toLocaleString('en-US'));
+                $wrapper.find('#metric-inv-skus-sub').text(`${cnt_in} in stock · ${cnt_out} out`);
                 $wrapper.find('#metric-inv-opening').text(total_opening.toLocaleString('en-US'));
                 $wrapper.find('#metric-inv-sales').text(total_sales.toLocaleString('en-US'));
+                $wrapper.find('#metric-inv-purchases-sub').text(`Purchases: +${total_purchases.toLocaleString('en-US')}`);
                 $wrapper.find('#metric-inv-closing').text(total_closing.toLocaleString('en-US'));
+                $wrapper.find('#metric-inv-closing-split').text(`FC: ${total_cl_fc.toLocaleString('en-US')} • Store: ${total_cl_store.toLocaleString('en-US')}`);
+
+                if (cnt_low > 0) {
+                    $wrapper.find('#chip-inv-low').show();
+                    $wrapper.find('#metric-inv-low').text(`${cnt_low} Items`);
+                } else {
+                    $wrapper.find('#chip-inv-low').hide();
+                }
                 if (total_negatives > 0) {
                     $wrapper.find('#chip-inv-negatives').show();
                     $wrapper.find('#metric-inv-negatives').text(total_negatives + ' Items');
@@ -6535,15 +6665,28 @@ function fetch_inventory_report($wrapper) {
                 }
                 
             } else {
-                html = '<tr><td colspan="12" class="text-center" style="color: #64748b; padding: 2rem;">No inventory data found for this period.</td></tr>';
+                html = '<tr><td colspan="12" class="text-center" style="color: #64748b; padding: 2.5rem;">No inventory data found for this period.</td></tr>';
+                $wrapper.find('#inv-category-bar').hide();
                 $wrapper.find('#metric-inv-skus').text('0');
+                $wrapper.find('#metric-inv-skus-sub').text('—');
                 $wrapper.find('#metric-inv-opening').text('0');
                 $wrapper.find('#metric-inv-sales').text('0');
+                $wrapper.find('#metric-inv-purchases-sub').text('Purchases: 0');
                 $wrapper.find('#metric-inv-closing').text('0');
-                $wrapper.find('#chip-inv-negatives').hide();
+                $wrapper.find('#metric-inv-closing-split').text('FC: 0 • Store: 0');
+                $wrapper.find('#chip-inv-low, #chip-inv-negatives').hide();
             }
             
             $wrapper.find('#list-inventory-status').html(html);
+
+            // Wire Collapsible Category Headers
+            $wrapper.find('#list-inventory-status tr.row-group-header').off('click').on('click', function() {
+                $(this).toggleClass('group-collapsed');
+                apply_inventory_filters($wrapper);
+            });
+
+            // Apply active filters & update counter
+            apply_inventory_filters($wrapper);
         }
     });
 }
@@ -6598,7 +6741,7 @@ function fetch_warehouse_inventory_report($wrapper, warehouse_type) {
     let fromDate = fromInput.val();
     let toDate = toInput.val();
     let is_store = (warehouse_type === 'store');
-    let colspan_val = is_store ? 8 : 6;
+    let colspan_val = is_store ? 10 : 8;
     let $tbody = $wrapper.find(`#list-${warehouse_type}-inventory`);
     let $spinner = $wrapper.find(`#btn-refresh-${warehouse_type}-inventory .spinner`);
     
@@ -6633,7 +6776,7 @@ function fetch_warehouse_inventory_report($wrapper, warehouse_type) {
                 sort_stock_groups(Object.keys(data)).forEach(group => {
                     html += `
                         <tr class="row-group-header">
-                            <td colspan="${colspan_val}" style="font-weight: 800; background: #f8fafc; color: #1e293b; padding: 8px 12px;">${group.toUpperCase()}</td>
+                            <td colspan="${colspan_val}" style="font-weight: 800; background: #f8fafc; color: #0f172a; padding: 8px 12px; border-left: 4px solid #2563eb;">${frappe.utils.escape_html(group.toUpperCase())}</td>
                         </tr>
                     `;
                     
@@ -6643,36 +6786,55 @@ function fetch_warehouse_inventory_report($wrapper, warehouse_type) {
                             item_opts += `<option data-value="${row.item_code}" value="${row.item_name} (${row.item_code})"></option>`;
                         }
                         
-                        let op_val = (warehouse_type === "forecourt" ? row.op_forecourt : row.op_store) || 0;
-                        let cl_val = (warehouse_type === "forecourt" ? row.cl_forecourt : row.cl_store) || 0;
-                        let cl_cls = (cl_val < 0) ? 'negative-val' : '';
+                        let op_val = parseFloat((warehouse_type === "forecourt" ? row.op_forecourt : row.op_store) || 0);
+                        let cl_val = parseFloat((warehouse_type === "forecourt" ? row.cl_forecourt : row.cl_store) || 0);
+                        let pur_val = parseFloat(row.purchases || 0);
+                        let tr_in = parseFloat(row.transfer_in || 0);
+                        let tr_out = parseFloat(row.transfer_out || 0);
+                        let sales_val = parseFloat(row.sales || 0);
+
+                        let op_str = op_val !== 0 ? `<span style="font-family:monospace; font-weight:700; color:#334155;">${op_val.toLocaleString('en-US')}</span>` : `<span style="color:#cbd5e1;">0</span>`;
+                        let pur_str = pur_val > 0 ? `<span class="cell-purchase">+${pur_val.toLocaleString('en-US')}</span>` : `<span style="color:#cbd5e1;">0</span>`;
+                        let tr_in_str = tr_in > 0 ? `<span style="display:inline-block; padding:2px 8px; border-radius:6px; background:#ecfdf5; color:#047857; font-weight:800; font-family:monospace;">+${tr_in.toLocaleString('en-US')}</span>` : `<span style="color:#cbd5e1;">0</span>`;
+                        let tr_out_str = tr_out > 0 ? `<span style="display:inline-block; padding:2px 8px; border-radius:6px; background:#fff7ed; color:#c2410c; font-weight:800; font-family:monospace;">&minus;${tr_out.toLocaleString('en-US')}</span>` : `<span style="color:#cbd5e1;">0</span>`;
+                        let sales_str = sales_val > 0 ? `<span class="cell-sale">&minus;${sales_val.toLocaleString('en-US')}</span>` : `<span style="color:#cbd5e1;">0</span>`;
+
+                        let cl_badge = '';
+                        if (cl_val < 0) cl_badge = `<span class="cell-negative">${cl_val.toLocaleString('en-US')}</span>`;
+                        else if (cl_val === 0) cl_badge = `<span class="stock-pill stock-out">0</span>`;
+                        else if (cl_val <= 5) cl_badge = `<span class="stock-pill stock-low">${cl_val.toLocaleString('en-US')}</span>`;
+                        else cl_badge = `<span class="stock-pill stock-healthy">${cl_val.toLocaleString('en-US')}</span>`;
                         
-                        let borrowed_cols = '';
+                        let mid_cols = '';
                         if (is_store) {
                             let b_in = parseFloat(row.borrowed_in || 0);
                             let b_out = parseFloat(row.borrowed_out || 0);
-                            let b_in_str = (b_in > 0) ? `<span style="color: #047857; font-weight: 700;">+${b_in.toLocaleString('en-US')}</span>` : `<span style="color: #94a3b8;">0</span>`;
-                            let b_out_str = (b_out > 0) ? `<span style="color: #b91c1c; font-weight: 700;">-${b_out.toLocaleString('en-US')}</span>` : `<span style="color: #94a3b8;">0</span>`;
+                            let b_in_str = (b_in > 0) ? `<span style="color: #047857; font-weight: 700; font-family:monospace;">+${b_in.toLocaleString('en-US')}</span>` : `<span style="color: #cbd5e1;">0</span>`;
+                            let b_out_str = (b_out > 0) ? `<span style="color: #b91c1c; font-weight: 700; font-family:monospace;">&minus;${b_out.toLocaleString('en-US')}</span>` : `<span style="color: #cbd5e1;">0</span>`;
                             
-                            borrowed_cols = `
+                            mid_cols = `
+                                <td class="text-center" style="background: rgba(236,253,245,0.35);">${tr_in_str}</td>
+                                <td class="text-center" style="background: rgba(255,247,237,0.45);">${tr_out_str}</td>
                                 <td class="text-center" style="background: #f0fdf4;">${b_in_str}</td>
-                                <td class="text-center">${row.sales || 0}</td>
+                                <td class="text-center">${sales_str}</td>
                                 <td class="text-center" style="background: #fef2f2;">${b_out_str}</td>
                             `;
                         } else {
-                            borrowed_cols = `
-                                <td class="text-center">${row.sales || 0}</td>
+                            mid_cols = `
+                                <td class="text-center" style="background: rgba(236,253,245,0.35);">${tr_in_str}</td>
+                                <td class="text-center" style="background: rgba(255,247,237,0.45);">${tr_out_str}</td>
+                                <td class="text-center">${sales_str}</td>
                             `;
                         }
                         
                         html += `
                             <tr class="data-row">
-                                <td style="text-align: center;">${no++}</td>
-                                <td style="font-weight: 600; color: #1e293b;">${row.item_name} ${row.item_code !== row.item_name ? `<span style="font-size: 0.75rem; color: #64748b; font-weight: normal; font-family: monospace;">(${row.item_code})</span>` : ''}</td>
-                                <td class="text-center">${op_val}</td>
-                                <td class="text-center">${row.purchases || 0}</td>
-                                ${borrowed_cols}
-                                <td class="text-center ${cl_cls}" style="font-weight:bold;">${cl_val}</td>
+                                <td style="text-align: center; color: #94a3b8; font-size: 0.78rem;">${no++}</td>
+                                <td style="font-weight: 700; color: #0f172a;">${frappe.utils.escape_html(row.item_name)} ${row.item_code !== row.item_name ? `<span style="font-size: 0.72rem; color: #64748b; font-weight: 500; font-family: monospace;">(${frappe.utils.escape_html(row.item_code)})</span>` : ''}</td>
+                                <td class="text-center">${op_str}</td>
+                                <td class="text-center">${pur_str}</td>
+                                ${mid_cols}
+                                <td class="text-center">${cl_badge}</td>
                             </tr>
                         `;
                     });
@@ -15278,7 +15440,7 @@ window.view_customer_statement = function(customerId) {
 
 window.load_debtors_data = function(callback, station) {
     const $w = $(window.DEBTORS_STATE.wrapper || document);
-    let curStation = station || (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || $('#navbar-select-station').val() || $('#select-station').val() || frappe.defaults.get_user_default("Fuel Station") || frappe.defaults.get_user_default("station") || null;
+    let curStation = station || $('#navbar-select-station').val() || $('#select-station').val() || (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || frappe.defaults.get_user_default("Fuel Station") || frappe.defaults.get_user_default("station") || null;
     $w.find('#debtors-balances-body').html(`
         <tr>
             <td colspan="9" style="padding: 2.5rem; text-align: center; color: #64748b;">
@@ -18552,13 +18714,15 @@ window.load_shortage_balances = function() {
     $btn.prop('disabled', true);
     $btn.find('.spinner').removeClass('hidden');
 
-    $('#shortage-balances-body').html('<tr><td colspan="9" class="text-center py-6 text-gray-500"><div style="display:inline-block; animation:spin 1s linear infinite; width:18px; height:18px; border:2px solid #cbd5e1; border-top-color:#2563eb; border-radius:50%; vertical-align:middle; margin-right:8px;"></div> Loading staff shortage balances & previous month opening balances...</td></tr>');
+    $('#shortage-balances-body').html('<tr><td colspan="6" class="text-center py-6 text-gray-500"><div style="display:inline-block; animation:spin 1s linear infinite; width:18px; height:18px; border:2px solid #cbd5e1; border-top-color:#2563eb; border-radius:50%; vertical-align:middle; margin-right:8px;"></div> Loading staff shortage balances...</td></tr>');
     
     let start_date = $('#shorts-report-start').val();
     let end_date = $('#shorts-report-end').val();
-    let current_station = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || 
+    let current_station = $('#navbar-select-station').val() ||
+                          $('#select-station').val() ||
+                          (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || 
                           (window.SHIFT_DOC && window.SHIFT_DOC.station) || 
-                          (frappe.defaults.get_user_default("station") || null);
+                          (frappe.defaults.get_user_default("Fuel Station") || frappe.defaults.get_user_default("station") || null);
     
     frappe.call({
         method: "fuel_management.fuel_management.api.get_csa_shorts_balances",
@@ -18599,7 +18763,7 @@ window.load_shortage_balances = function() {
         error: function() {
             $btn.prop('disabled', false);
             $btn.find('.spinner').addClass('hidden');
-            $('#shortage-balances-body').html('<tr><td colspan="9" class="text-center py-6 text-red-500 font-semibold">Error loading shortage balances. Please retry.</td></tr>');
+            $('#shortage-balances-body').html('<tr><td colspan="6" class="text-center py-6 text-red-500 font-semibold">Error loading shortage balances. Please retry.</td></tr>');
         }
     });
 };
@@ -18644,60 +18808,46 @@ window.render_shortage_table = function() {
     });
 
     if (filtered.length === 0) {
-        $('#shortage-balances-body').html('<tr><td colspan="9" class="text-center py-8 text-gray-400" style="font-size:0.9rem;">No matching attendant records found for the selected filter.</td></tr>');
+        $('#shortage-balances-body').html('<tr><td colspan="6" class="text-center py-8 text-gray-400" style="font-size:0.9rem;">No matching attendant records found for the selected station/filter.</td></tr>');
         $('#sr-foot-opening').text('KES 0.00');
-        $('#sr-foot-shorts').text('KES 0.00');
-        $('#sr-foot-paid').text('KES 0.00');
-        $('#sr-foot-net').text('KES 0.00');
         $('#sr-foot-closing').text('KES 0.00');
         return;
     }
 
     let html = '';
-    let footOpening = 0, footShorts = 0, footPaid = 0, footNet = 0, footClosing = 0;
+    let footOpening = 0, footClosing = 0;
 
     filtered.forEach((row, idx) => {
         let openBal = row.opening_balance || 0;
-        let pShort = row.period_shortage != null ? row.period_shortage : (row.month_shortage || 0);
-        let pPaid = row.period_paid != null ? row.period_paid : (row.month_paid || 0);
-        let pNet = row.period_net != null ? row.period_net : (pShort - pPaid);
         let closeBal = row.closing_balance != null ? row.closing_balance : (row.outstanding_balance || 0);
 
         footOpening += openBal;
-        footShorts += pShort;
-        footPaid += pPaid;
-        footNet += pNet;
         footClosing += closeBal;
 
         // Status Badge
         let statusBadge = '';
         if (closeBal > 0.01) {
-            statusBadge = `<span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;">🔴 Outstanding</span>`;
+            statusBadge = `<span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">🔴 Outstanding</span>`;
         } else if (closeBal < -0.01) {
-            statusBadge = `<span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;">🔵 Credit</span>`;
+            statusBadge = `<span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">🔵 Credit</span>`;
         } else {
-            statusBadge = `<span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 3px;">🟢 Cleared</span>`;
+            statusBadge = `<span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">🟢 Cleared</span>`;
         }
 
-        let netColor = pNet > 0.01 ? '#dc2626' : (pNet < -0.01 ? '#16a34a' : '#64748b');
-        let netPrefix = pNet > 0.01 ? '+' : '';
         let empNameEscaped = (row.employee_name || row.employee || '').replace(/'/g, "\\'");
 
         html += `
             <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s ease;" class="hover-bg-slate-50">
                 <td style="padding: 0.75rem; text-align: center; color: #94a3b8; font-size: 0.8rem; font-weight: 600;">${idx + 1}</td>
                 <td style="padding: 0.75rem; color: #1e293b; font-weight: 600;">
-                    <div style="font-size: 0.88rem; color: #0f172a;">${row.employee_name || row.employee}</div>
+                    <div style="font-size: 0.9rem; color: #0f172a; font-weight: 700;">${row.employee_name || row.employee}</div>
                     <div style="font-size: 0.72rem; color: #64748b; font-family: monospace;">${row.employee}</div>
                 </td>
-                <td style="padding: 0.75rem; text-align: right; color: #334155; font-weight: 700; font-family: monospace; font-size: 0.85rem;">${format_currency(openBal)}</td>
-                <td style="padding: 0.75rem; text-align: right; color: ${pShort > 0 ? '#dc2626' : '#94a3b8'}; font-weight: 700; font-family: monospace; font-size: 0.85rem;">${format_currency(pShort)}</td>
-                <td style="padding: 0.75rem; text-align: right; color: ${pPaid > 0 ? '#16a34a' : '#94a3b8'}; font-weight: 700; font-family: monospace; font-size: 0.85rem;">${format_currency(pPaid)}</td>
-                <td style="padding: 0.75rem; text-align: right; color: ${netColor}; font-weight: 600; font-family: monospace; font-size: 0.85rem;">${netPrefix}${format_currency(pNet)}</td>
-                <td style="padding: 0.75rem; text-align: right; font-weight: 800; color: ${closeBal > 0 ? '#0f172a' : (closeBal < 0 ? '#2563eb' : '#059669')}; font-family: monospace; font-size: 0.92rem;">${format_currency(closeBal)}</td>
+                <td style="padding: 0.75rem; text-align: right; color: #475569; font-weight: 700; font-family: monospace; font-size: 0.88rem;">${format_currency(openBal)}</td>
+                <td style="padding: 0.75rem; text-align: right; font-weight: 800; color: ${closeBal > 0.01 ? '#dc2626' : (closeBal < -0.01 ? '#2563eb' : '#059669')}; font-family: monospace; font-size: 0.95rem;">${format_currency(closeBal)}</td>
                 <td style="padding: 0.75rem; text-align: center;">${statusBadge}</td>
                 <td style="padding: 0.75rem; text-align: center;">
-                    <button type="button" class="btn btn-xs" onclick="window.show_shortage_breakdown('${row.employee}', '${empNameEscaped}')" style="padding: 3px 9px; font-size: 0.75rem; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #1e293b; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.05); display: inline-flex; align-items: center; gap: 3px;">
+                    <button type="button" class="btn btn-xs" onclick="window.show_shortage_breakdown('${row.employee}', '${empNameEscaped}')" style="padding: 4px 11px; font-size: 0.76rem; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; color: #1e293b; font-weight: 700; cursor: pointer; box-shadow: 0 1px 2px rgba(0,0,0,0.05); display: inline-flex; align-items: center; gap: 4px;">
                         <span>📜 Statement</span>
                     </button>
                 </td>
@@ -18709,10 +18859,6 @@ window.render_shortage_table = function() {
 
     // Update Footer Grand Totals
     $('#sr-foot-opening').text('KES ' + Number(footOpening).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    $('#sr-foot-shorts').text('KES ' + Number(footShorts).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    $('#sr-foot-paid').text('KES ' + Number(footPaid).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    let netFootColor = footNet > 0.01 ? '#dc2626' : (footNet < -0.01 ? '#16a34a' : '#475569');
-    $('#sr-foot-net').css('color', netFootColor).text((footNet > 0.01 ? '+' : '') + 'KES ' + Number(footNet).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
     $('#sr-foot-closing').text('KES ' + Number(footClosing).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
 };
 

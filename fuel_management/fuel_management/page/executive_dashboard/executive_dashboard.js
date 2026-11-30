@@ -77,6 +77,111 @@ frappe.pages['executive_dashboard'].on_page_load = function(wrapper) {
 };
 
 function init_spa_ui(wrapper) {
+    // Mobile Drawer, Topbar Station Sync & Bottom Quick-Nav
+    function open_exec_mobile_drawer() {
+        $(wrapper).find('#exec-sidebar').addClass('mobile-open');
+        $(wrapper).find('#exec-mobile-overlay').addClass('open');
+        $('body').css('overflow', 'hidden');
+    }
+    function close_exec_mobile_drawer() {
+        $(wrapper).find('#exec-sidebar').removeClass('mobile-open');
+        $(wrapper).find('#exec-mobile-overlay').removeClass('open');
+        $('body').css('overflow', '');
+    }
+
+    $(wrapper).off('click', '#exec-mobile-menu-btn, #exec-bottom-menu-btn').on('click', '#exec-mobile-menu-btn, #exec-bottom-menu-btn', function(e) {
+        e.preventDefault();
+        if ($(wrapper).find('#exec-sidebar').hasClass('mobile-open')) {
+            close_exec_mobile_drawer();
+        } else {
+            open_exec_mobile_drawer();
+        }
+    });
+
+    $(wrapper).off('click', '#exec-mobile-close-btn, #exec-mobile-overlay').on('click', '#exec-mobile-close-btn, #exec-mobile-overlay', function(e) {
+        e.preventDefault();
+        close_exec_mobile_drawer();
+    });
+
+    $(document).off('keydown.execMobileDrawer').on('keydown.execMobileDrawer', function(e) {
+        if (e.key === 'Escape') close_exec_mobile_drawer();
+    });
+
+    // Bottom quick-nav buttons trigger the matching sidebar nav item
+    $(wrapper).off('click', '.exec-bottom-nav-btn[data-quick-tab]').on('click', '.exec-bottom-nav-btn[data-quick-tab]', function(e) {
+        e.preventDefault();
+        const tabId = $(this).attr('data-quick-tab');
+        const debtorsView = $(this).attr('data-quick-debtors-view');
+        close_exec_mobile_drawer();
+        let $navMatch = debtorsView
+            ? $(wrapper).find(`.exec-nav-item[data-tab="${tabId}"][data-debtors-view="${debtorsView}"]`).first()
+            : $(wrapper).find(`.exec-nav-item[data-tab="${tabId}"]`).first();
+        if ($navMatch.length) {
+            $navMatch.trigger('click');
+        }
+    });
+
+    // Sync mobile topbar station select <-> sidebar global station select
+    function sync_mobile_station_options() {
+        const $global = $(wrapper).find('#exec-global-station-select');
+        const $mobile = $(wrapper).find('#exec-mobile-station-select');
+        if ($global.length && $mobile.length) {
+            $mobile.html($global.html());
+            $mobile.val($global.val());
+        }
+    }
+    setTimeout(sync_mobile_station_options, 600);
+    setTimeout(sync_mobile_station_options, 1800);
+
+    $(wrapper).off('change.mobileSync', '#exec-mobile-station-select').on('change.mobileSync', '#exec-mobile-station-select', function() {
+        const val = $(this).val();
+        $(wrapper).find('#exec-global-station-select').val(val).trigger('change');
+    });
+    $(wrapper).off('change.mobileSync', '#exec-global-station-select').on('change.mobileSync', '#exec-global-station-select', function() {
+        const $mobile = $(wrapper).find('#exec-mobile-station-select');
+        if ($mobile.children().length !== $(this).children().length) {
+            $mobile.html($(this).html());
+        }
+        $mobile.val($(this).val());
+    });
+
+    // Download Station Onboarding Excel Workbook
+    $(wrapper).off('click', '#btn-exec-download-onboarding').on('click', '#btn-exec-download-onboarding', function(e) {
+        e.preventDefault();
+        let d = new frappe.ui.Dialog({
+            title: __('Download New Station Onboarding Template'),
+            fields: [
+                {
+                    fieldtype: 'HTML',
+                    options: '<p style="font-size:13px; color:#475569; margin-bottom:10px;">Generates a live 7-tab Excel (<code>.xlsx</code>) workbook pre-filled with all currently active ERPNext fuel &amp; dry stock items and selling prices. Upload directly to Google Sheets to share with station owners.</p>'
+                },
+                {
+                    label: __('New Station Name (Optional)'),
+                    fieldname: 'station_name',
+                    fieldtype: 'Data',
+                    placeholder: 'e.g. RUBIS LITEIN'
+                },
+                {
+                    label: __('Location / Town (Optional)'),
+                    fieldname: 'location',
+                    fieldtype: 'Data',
+                    placeholder: 'e.g. LITEIN'
+                }
+            ],
+            primary_action_label: __('Download Excel (.xlsx)'),
+            primary_action: function(values) {
+                let params = new URLSearchParams();
+                if (values.station_name) params.set('station_name', values.station_name.trim());
+                if (values.location) params.set('location', values.location.trim());
+                let url = '/api/method/fuel_management.fuel_management.api.download_station_onboarding_template' + (params.toString() ? ('?' + params.toString()) : '');
+                window.open(url, '_blank');
+                d.hide();
+                frappe.show_alert({ message: __('Downloading Station Onboarding Template (.xlsx)...'), indicator: 'green' });
+            }
+        });
+        d.show();
+    });
+
     // Collapsible navigation section headers
     $(wrapper).off('click', '.exec-nav-section-header').on('click', '.exec-nav-section-header', function(e) {
         e.preventDefault();
@@ -119,6 +224,16 @@ function init_spa_ui(wrapper) {
             
             // Add active class to clicked item
             $(this).addClass('active');
+
+            // Update mobile topbar title, bottom quick-nav active state & close mobile drawer
+            const clickedLabel = ($(this).find('span').not('.material-symbols-outlined').first().text() || 'Executive Panel').trim();
+            $(wrapper).find('#exec-mobile-page-title').text(clickedLabel);
+            $(wrapper).find('.exec-bottom-nav-btn').removeClass('active');
+            $(wrapper).find(`.exec-bottom-nav-btn[data-quick-tab="${target}"]`).addClass('active');
+            if (window.innerWidth <= 900) {
+                close_exec_mobile_drawer();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
             
             // Hide all tab content
             $(wrapper).find('.exec-main').hide();
@@ -2619,10 +2734,14 @@ window.render_debtors_balances = function() {
         $w.find('#db-foot-invoiced').text('KES 0.00');
         $w.find('#db-foot-paid').text('KES 0.00');
         $w.find('#db-foot-balance').text('KES 0.00');
+        $w.find('#db-mob-foot-balance').text('KES 0.00');
+        $w.find('#db-mob-count-label').text('0 CUSTOMERS');
+        $w.find('#debtors-balances-mobile-list').html('<div style="padding: 2rem; text-align: center; color: #64748b; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;">No debtor records found matching your filter criteria.</div>');
         return;
     }
 
     let rowsHtml = '';
+    let mobileCardsHtml = '';
     let totInvoiced = 0;
     let totPaid = 0;
     let totBalance = 0;
@@ -2647,6 +2766,22 @@ window.render_debtors_balances = function() {
         }
 
         let balColor = bal > 0 ? '#0f172a' : (bal < 0 ? '#16a34a' : '#64748b');
+
+        mobileCardsHtml += `
+            <div class="db-mob-card" onclick="window.view_customer_statement('${escape_debtor_html(d.id)}')">
+                <div class="db-mob-top">
+                    <div class="db-mob-name">${idx + 1}. ${escape_debtor_html(d.name)}</div>
+                    <div class="db-mob-bal" style="color: ${balColor};">KES ${format_num_only(bal)}</div>
+                </div>
+                <div class="db-mob-meta">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        ${statusBadge}
+                        ${d.last_payment_date ? `<span>Last paid: ${frappe.datetime.str_to_user(d.last_payment_date)}</span>` : ''}
+                    </div>
+                    <span style="color:#2563eb; font-weight:700;">Statement &rarr;</span>
+                </div>
+            </div>
+        `;
 
         rowsHtml += `
             <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s;" onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='transparent'">
@@ -2677,6 +2812,9 @@ window.render_debtors_balances = function() {
     $w.find('#db-foot-invoiced').text(format_kes(totInvoiced));
     $w.find('#db-foot-paid').text(format_kes(totPaid));
     $w.find('#db-foot-balance').text(format_kes(totBalance));
+    $w.find('#debtors-balances-mobile-list').html(mobileCardsHtml);
+    $w.find('#db-mob-foot-balance').text(format_kes(totBalance));
+    $w.find('#db-mob-count-label').text(`TOTAL (${filtered.length} DEBTORS)`);
 };
 
 /* --- 2. STATEMENT LOGIC --- */
@@ -5539,7 +5677,7 @@ function load_exec_shortage_balances(wrapper) {
     let $btn = $w.find('#btn-exec-filter-shorts');
     $btn.prop('disabled', true);
 
-    $w.find('#exec-shortage-balances-body').html('<tr><td colspan="9" style="text-align:center; padding:30px; color:#64748b;">Loading staff shortage balances...</td></tr>');
+    $w.find('#exec-shortage-balances-body').html('<tr><td colspan="6" style="text-align:center; padding:30px; color:#64748b;">Loading staff shortage balances...</td></tr>');
 
     let start_date = $w.find('#exec-shorts-report-start').val();
     let end_date = $w.find('#exec-shorts-report-end').val();
@@ -5583,7 +5721,7 @@ function load_exec_shortage_balances(wrapper) {
         },
         error: function() {
             $btn.prop('disabled', false);
-            $w.find('#exec-shortage-balances-body').html('<tr><td colspan="9" style="text-align:center; padding:30px; color:#ef4444; font-weight:600;">Error loading shortage balances. Please retry.</td></tr>');
+            $w.find('#exec-shortage-balances-body').html('<tr><td colspan="6" style="text-align:center; padding:30px; color:#ef4444; font-weight:600;">Error loading shortage balances. Please retry.</td></tr>');
         }
     });
 }
@@ -5629,42 +5767,30 @@ function render_exec_shortage_table(wrapper) {
     });
 
     if (filtered.length === 0) {
-        $w.find('#exec-shortage-balances-body').html('<tr><td colspan="9" style="text-align:center; padding:30px; color:#94a3b8;">No matching attendant records found.</td></tr>');
+        $w.find('#exec-shortage-balances-body').html('<tr><td colspan="6" style="text-align:center; padding:30px; color:#94a3b8;">No matching attendant records found for the selected station.</td></tr>');
         $w.find('#exec-sr-foot-opening').text('KES 0.00');
-        $w.find('#exec-sr-foot-shorts').text('KES 0.00');
-        $w.find('#exec-sr-foot-paid').text('KES 0.00');
-        $w.find('#exec-sr-foot-net').text('KES 0.00');
         $w.find('#exec-sr-foot-closing').text('KES 0.00');
         return;
     }
 
     let html = '';
-    let footOpening = 0, footShorts = 0, footPaid = 0, footNet = 0, footClosing = 0;
+    let footOpening = 0, footClosing = 0;
 
     filtered.forEach((row, idx) => {
         let openBal = row.opening_balance || 0;
-        let pShort = row.period_shortage != null ? row.period_shortage : (row.month_shortage || 0);
-        let pPaid = row.period_paid != null ? row.period_paid : (row.month_paid || 0);
-        let pNet = row.period_net != null ? row.period_net : (pShort - pPaid);
         let closeBal = row.closing_balance != null ? row.closing_balance : (row.outstanding_balance || 0);
 
         footOpening += openBal;
-        footShorts += pShort;
-        footPaid += pPaid;
-        footNet += pNet;
         footClosing += closeBal;
 
         let statusBadge = '';
         if (closeBal > 0.01) {
-            statusBadge = `<span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700;">Outstanding</span>`;
+            statusBadge = `<span style="background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;">Outstanding</span>`;
         } else if (closeBal < -0.01) {
-            statusBadge = `<span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700;">Credit</span>`;
+            statusBadge = `<span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;">Credit</span>`;
         } else {
-            statusBadge = `<span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 12px; font-size: 0.72rem; font-weight: 700;">Cleared</span>`;
+            statusBadge = `<span style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;">Cleared</span>`;
         }
-
-        let netColor = pNet > 0.01 ? '#dc2626' : (pNet < -0.01 ? '#16a34a' : '#64748b');
-        let netPrefix = pNet > 0.01 ? '+' : '';
 
         html += `
             <tr style="border-bottom: 1px solid #f1f5f9;">
@@ -5673,14 +5799,11 @@ function render_exec_shortage_table(wrapper) {
                     <div style="font-weight: 700; color: #0f172a;">${row.employee_name || row.employee}</div>
                     <div style="font-size: 11px; color: #64748b; font-family: monospace;">${row.employee}${row.station ? ` &bull; <span style="color:#0284c7; font-weight:600;">${row.station}</span>` : ''}</div>
                 </td>
-                <td style="text-align: right; font-weight: 700; font-family: monospace;">${format_currency(openBal, '')}</td>
-                <td style="text-align: right; color: ${pShort > 0 ? '#dc2626' : '#94a3b8'}; font-weight: 700; font-family: monospace;">${format_currency(pShort, '')}</td>
-                <td style="text-align: right; color: ${pPaid > 0 ? '#16a34a' : '#94a3b8'}; font-weight: 700; font-family: monospace;">${format_currency(pPaid, '')}</td>
-                <td style="text-align: right; color: ${netColor}; font-weight: 600; font-family: monospace;">${netPrefix}${format_currency(pNet, '')}</td>
-                <td style="text-align: right; font-weight: 800; color: ${closeBal > 0 ? '#0f172a' : (closeBal < 0 ? '#2563eb' : '#059669')}; font-family: monospace; font-size: 13.5px;">${format_currency(closeBal, '')}</td>
+                <td style="text-align: right; font-weight: 700; color: #475569; font-family: monospace;">${format_currency(openBal, '')}</td>
+                <td style="text-align: right; font-weight: 800; color: ${closeBal > 0.01 ? '#dc2626' : (closeBal < -0.01 ? '#2563eb' : '#059669')}; font-family: monospace; font-size: 14px;">${format_currency(closeBal, '')}</td>
                 <td style="text-align: center;">${statusBadge}</td>
                 <td style="text-align: center; white-space: nowrap;">
-                    <button type="button" class="btn btn-xs btn-default btn-exec-statement-breakdown" data-emp-id="${row.employee}" data-emp-name="${frappe.utils.escape_html(row.employee_name || row.employee)}" style="padding: 3px 8px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+                    <button type="button" class="btn btn-xs btn-default btn-exec-statement-breakdown" data-emp-id="${row.employee}" data-emp-name="${frappe.utils.escape_html(row.employee_name || row.employee)}" style="padding: 3px 9px; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; gap: 4px;">
                         <span class="material-symbols-outlined" style="font-size: 14px;">receipt_long</span> Statement
                     </button>
                     ${closeBal > 0.01 ? `
@@ -5699,10 +5822,6 @@ function render_exec_shortage_table(wrapper) {
     $w.find('#exec-shortage-balances-body').html(html);
 
     $w.find('#exec-sr-foot-opening').text(format_currency(footOpening, 'KES'));
-    $w.find('#exec-sr-foot-shorts').text(format_currency(footShorts, 'KES'));
-    $w.find('#exec-sr-foot-paid').text(format_currency(footPaid, 'KES'));
-    let netFootColor = footNet > 0.01 ? '#dc2626' : (footNet < -0.01 ? '#16a34a' : '#475569');
-    $w.find('#exec-sr-foot-net').css('color', netFootColor).text((footNet > 0.01 ? '+' : '') + format_currency(footNet, 'KES'));
     $w.find('#exec-sr-foot-closing').text(format_currency(footClosing, 'KES'));
 }
 

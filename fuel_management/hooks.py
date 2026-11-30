@@ -233,3 +233,57 @@ doc_events = {
         "after_insert": "fuel_management.fuel_management.api.on_borrowed_product_inserted"
     }
 }
+
+fixtures = [
+    {
+        "dt": "Custom Field",
+        "filters": [
+            [
+                "name",
+                "in",
+                [
+                    "Customer-station",
+                    "Customer-customer_vehicles",
+                    "Customer-is_shared_customer",
+                    "Customer-fuel_active",
+                    "Customer-credit_limit",
+                    "Customer-allowed_stations",
+                    "Customer-running_balance",
+                    "Customer Payment-is_reconciled",
+                    "Customer Payment-reconciled_by",
+                    "Customer Payment-reconciled_date",
+                    "Employee-station",
+                    "Fuel Shift Template-station",
+                    "Fuel Station-default_selling_price_list",
+                    "Fuel Station-enable_greasing",
+                    "Item-station",
+                    "Item-is_fuel",
+                    "Item-is_lubricant",
+                    "Item-is_gas",
+                    "M-Pesa Till-bank_name",
+                    "M-Pesa Till-bank_account",
+                    "Mode of Payment-custom_fuel_station",
+                    "Purchase Invoice-custom_kra_invoice_number",
+                    "Shift-report_html",
+                    "Shift Greasing Sale-is_invoice_sale",
+                    "Shift Greasing Sale-reference_invoice",
+                    "Shift M-Pesa Payment-bank_name",
+                    "Station Cards-is_reconciled",
+                    "Station Cards-reconciled_by",
+                    "Station Cards-reconciled_date",
+                    "Supplier-fuel_active",
+                    "Supplier-credit_limit",
+                    "Supplier-running_balance",
+                ],
+            ]
+        ],
+    },
+    {
+        "dt": "Role",
+        "filters": [["name", "in", ["Fuel Manager", "Fleet Manager", "CSA"]]],
+    },
+    {
+        "dt": "Property Setter",
+        "filters": [["name", "in", ["Station Purchase-naming_series-options"]]],
+    },
+]

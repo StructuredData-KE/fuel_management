@@ -448,7 +448,10 @@ def get_active_item_prices(station=None):
     station_cond = ""
     params = {"price_list": station_pl}
     if station:
-        station_cond = "AND (i.station = %(station)s OR (i.station IS NULL AND i.item_group IN ('FUEL', 'FUELS')))"
+        if station_pl != "Standard Selling":
+            station_cond = "AND (ip.price_list = %(price_list)s OR i.station = %(station)s OR (i.station IS NULL AND i.item_group IN ('FUEL', 'FUELS')))"
+        else:
+            station_cond = "AND (i.station = %(station)s OR (i.station IS NULL AND i.item_group IN ('FUEL', 'FUELS')))"
         params['station'] = station
         
     sql = f"""
@@ -898,9 +901,15 @@ def get_spa_stock_transfer_data(station_id=None):
     station = frappe.get_doc("Fuel Station", station_id)
     store_wh = station.default_store_warehouse or ""
     forecourt_wh = station.default_forecourt_warehouse or ""
+    station_pl = station.default_selling_price_list or "Standard Selling"
     
     # Non-fuel items with selling prices
-    items = frappe.db.sql("""
+    station_item_filter = (
+        "(i.station = %(station_id)s OR i.station IS NULL OR EXISTS (SELECT 1 FROM `tabItem Price` ip2 WHERE ip2.item_code = i.name AND ip2.price_list = %(price_list)s))"
+        if station_pl != "Standard Selling"
+        else "(i.station = %(station_id)s OR i.station IS NULL)"
+    )
+    items = frappe.db.sql(f"""
         SELECT 
             i.name as item_code, 
             i.item_name, 
@@ -910,16 +919,16 @@ def get_spa_stock_transfer_data(station_id=None):
         FROM `tabItem` i
         LEFT JOIN `tabItem Price` ip ON (
             ip.item_code = i.name 
-            AND ip.price_list = 'Standard Selling'
+            AND ip.price_list = %(price_list)s
             AND (ip.valid_from <= CURDATE() OR ip.valid_from IS NULL)
             AND (ip.valid_upto >= CURDATE() OR ip.valid_upto IS NULL)
         )
         WHERE i.disabled = 0
           AND (i.item_group IS NULL OR UPPER(i.item_group) NOT IN ('FUELS', 'FUEL', 'NOT FOR SALE'))
-          AND (i.station = %(station_id)s OR i.station IS NULL)
+          AND {station_item_filter}
         GROUP BY i.name
         ORDER BY i.item_group ASC, i.item_name ASC
-    """, {"station_id": station_id}, as_dict=True)
+    """, {"station_id": station_id, "price_list": station_pl}, as_dict=True)
     
     stock_levels = {}
     wh_list = [w for w in [store_wh, forecourt_wh] if w]
@@ -1039,12 +1048,15 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
     store_warehouses = []
     forecourt_warehouses = []
     
+    station_pl = "Standard Selling"
     if station_id:
         station = frappe.get_doc("Fuel Station", station_id)
         if station.default_store_warehouse: store_warehouses.append(station.default_store_warehouse)
         if station.default_forecourt_warehouse: forecourt_warehouses.append(station.default_forecourt_warehouse)
         if hasattr(station, 'company') and station.company:
             company = station.company
+        if getattr(station, "default_selling_price_list", None):
+            station_pl = station.default_selling_price_list
     else:
         stations = frappe.get_all("Fuel Station", fields=["default_store_warehouse", "default_forecourt_warehouse"])
         for s in stations:
@@ -1067,13 +1079,20 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
     if not allowed_items:
         return {"status": "success", "company": company_name, "from_date": from_date, "to_date": to_date, "data": []}
 
-    # Fetch Standard Selling rates for all items in one query
-    price_records = frappe.get_all(
-        "Item Price",
-        filters={"price_list": "Standard Selling"},
-        fields=["item_code", "price_list_rate"]
-    )
-    item_prices = {p.item_code: flt(p.price_list_rate) for p in price_records}
+    # Fetch most recent active selling rates for the station's price list (fallback to Standard Selling)
+    price_records = frappe.db.sql("""
+        SELECT item_code, price_list_rate
+        FROM `tabItem Price`
+        WHERE selling = 1
+          AND (price_list = %(pl)s OR price_list = 'Standard Selling')
+          AND (valid_from <= CURDATE() OR valid_from IS NULL)
+          AND (valid_upto >= CURDATE() OR valid_upto IS NULL)
+        ORDER BY (price_list = %(pl)s) DESC, valid_from DESC, modified DESC, creation DESC
+    """, {"pl": station_pl}, as_dict=True)
+    item_prices = {}
+    for p in price_records:
+        if p.item_code not in item_prices:
+            item_prices[p.item_code] = flt(p.price_list_rate)
 
     sles = frappe.get_all("Stock Ledger Entry",
         filters={"warehouse": ["in", warehouses], "is_cancelled": 0, "item_code": ["in", allowed_items]},
@@ -1096,6 +1115,8 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
                 "op_store": 0,
                 "op_forecourt": 0,
                 "purchases": 0,
+                "transfer_in": 0,
+                "transfer_out": 0,
                 "borrowed_in": 0,
                 "borrowed_out": 0,
                 "sales": 0,
@@ -1169,6 +1190,11 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
                     purpose = se_purposes.get(v_no, '')
                     if purpose == 'Material Issue':
                         row["sales"] += abs(qty)
+                    elif purpose == 'Material Transfer':
+                        if qty > 0:
+                            row["transfer_in"] += qty
+                        elif qty < 0:
+                            row["transfer_out"] += abs(qty)
                     elif purpose in ['Material Receipt', 'Repack']:
                         pass
                 elif qty > 0:
@@ -1228,6 +1254,8 @@ def get_inventory_status_report(station_id=None, from_date=None, to_date=None, w
                         "op_total": 0,
                         "cl_total": 0,
                         "purchases": 0,
+                        "transfer_in": 0,
+                        "transfer_out": 0,
                         "borrowed_in": 0,
                         "borrowed_out": 0,
                         "sales": 0,
@@ -1962,10 +1990,17 @@ def get_debtors_data(station=None):
             WHERE c.disabled = 0 
               AND (
                 c.station IN %(active_stations)s 
-                OR IFNULL(c.is_shared_customer, 0) = 1
                 OR c.name IN (
                     SELECT parent FROM `tabCustomer Allowed Station`
                     WHERE station IN %(active_stations)s AND parenttype = 'Customer'
+                )
+                OR (
+                    IFNULL(c.is_shared_customer, 0) = 1
+                    AND c.name IN (
+                        SELECT DISTINCT si.customer FROM `tabShift Invoice` si
+                        JOIN `tabShift` s ON si.parent = s.name
+                        WHERE s.docstatus < 2 AND s.station IN %(active_stations)s
+                    )
                 )
               )
             ORDER BY c.customer_name asc
@@ -7787,4 +7822,310 @@ def reverse_grease_issue(stock_entry_name, shift_name):
         "new_grease_used": new_used,
         "issued_logs": _fetch_shift_grease_issues(shift_name)
     }
+
+
+@frappe.whitelist()
+def download_station_onboarding_template(station_name="", location=""):
+    """
+    Dynamically generates and downloads a 7-tab Excel (.xlsx) onboarding workbook
+    pre-filled with all currently active ERPNext Fuel & Dry Stock Items and
+    Standard Selling reference prices. Ready to upload directly to Google Sheets.
+    """
+    import io
+    import re
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
+
+    st_name = (station_name or "").strip().upper()
+    st_loc = (location or "").strip().upper()
+    display_st = st_name or "NEW STATION"
+    safe_file = re.sub(r"[^A-Za-z0-9_-]+", "_", st_name or "New_Station").strip("_")
+
+    items = frappe.get_all(
+        "Item",
+        filters={"disabled": 0},
+        fields=["name", "item_name", "item_group", "stock_uom", "standard_rate", "valuation_rate"],
+        order_by="item_group asc, item_name asc",
+        limit_page_length=2000,
+    )
+    prices = {
+        p.item_code: p.price_list_rate
+        for p in frappe.get_all(
+            "Item Price",
+            filters={"price_list": "Standard Selling", "selling": 1},
+            fields=["item_code", "price_list_rate"],
+            limit_page_length=2000,
+        )
+    }
+
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+
+    NAVY_FILL = PatternFill("solid", fgColor="172554")
+    SUBHEADER_FILL = PatternFill("solid", fgColor="DBEAFE")
+    INPUT_FILL = PatternFill("solid", fgColor="FEF9C3")
+    EXAMPLE_FILL = PatternFill("solid", fgColor="F8FAFC")
+    ZEBRA_FILL = PatternFill("solid", fgColor="F1F5F9")
+    GREEN_FILL = PatternFill("solid", fgColor="DCFCE7")
+
+    TITLE_FONT = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    SUBTITLE_FONT = Font(name="Calibri", size=10, italic=True, color="1E3A8A")
+    HEADER_FONT = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+    BOLD_FONT = Font(name="Calibri", size=10, bold=True, color="0F172A")
+    REG_FONT = Font(name="Calibri", size=10, color="0F172A")
+    EXAMPLE_FONT = Font(name="Calibri", size=10, italic=True, color="64748B")
+
+    THIN = Side(style="thin", color="CBD5E1")
+    BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
+
+    def setup_sheet(title, banner_title, instructions, headers, col_widths):
+        ws = wb.create_sheet(title=title)
+        ws.views.sheetView[0].showGridLines = True
+        ncols = len(headers)
+
+        ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=ncols)
+        c1 = ws.cell(row=1, column=1, value=banner_title)
+        c1.font = TITLE_FONT
+        c1.fill = NAVY_FILL
+        c1.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+        ws.row_dimensions[1].height = 28
+
+        ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=ncols)
+        c2 = ws.cell(row=2, column=1, value=instructions)
+        c2.font = SUBTITLE_FONT
+        c2.fill = SUBHEADER_FILL
+        c2.alignment = Alignment(horizontal="left", vertical="center", indent=1, wrap_text=True)
+        ws.row_dimensions[2].height = 24
+
+        ws.row_dimensions[3].height = 8
+        ws.row_dimensions[4].height = 24
+        for idx, h in enumerate(headers, start=1):
+            cell = ws.cell(row=4, column=idx, value=h)
+            cell.font = HEADER_FONT
+            cell.fill = NAVY_FILL
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = BORDER
+
+        for idx, w in enumerate(col_widths, start=1):
+            ws.column_dimensions[get_column_letter(idx)].width = w
+
+        ws.freeze_panes = "A5"
+        return ws
+
+    # 1. Station & Banks
+    ws1 = setup_sheet(
+        "1. Station & Banks",
+        f"{display_st} — Station Profile, Banking & Cards Setup",
+        "Fill in the yellow cells below. Pre-filled fields match standard Kilibet setup — adjust if different for this station.",
+        ["Field", "Value (Fill / Confirm)", "Notes / Example"],
+        [34, 42, 52],
+    )
+    station_rows = [
+        ("Station Name", st_name, "Official station name in ERPNext (e.g. RUBIS LITEIN)"),
+        ("Location / Town", st_loc, "Town / County"),
+        ("Go-Live Date (First Shift Date)", "", "e.g. 01/12/2026"),
+        ("Owner / Director Email(s) for Shift Reports", "brimaxcom@gmail.com, bryanyego69@gmail.com", "Comma-separated emails to receive End Shift Reports"),
+        ("Primary Settlement Bank 1 (Name & Branch)", "", "e.g. Equity Bank / KCB Bank"),
+        ("Primary Settlement Bank 1 (Account Number)", "", "Optional, for reference"),
+        ("Secondary Settlement Bank 2 (if any)", "", "Leave blank if only 1 bank"),
+        ("Cards Accepted at Station", "RUBIS CARD, KCB VISA CARD, EQUITY CARD", "Confirm or add/remove any card types"),
+        ("Supplier Card Used for Top-Ups", "RUBIS CARD (RUBIS KENYA)", "Confirm supplier card for cash top-ups"),
+        ("Uses Petty Cash Module? (Yes / No)", "Yes", "Yes = Petty Cash tab; No = Expenses tab"),
+        ("Has Greasing Service Bay? (Yes / No)", "", "Yes / No"),
+        ("Opening Grease Stock (KG)", "", "Enter opening KG on Go-Live day (leave 0 if no greasing bay)"),
+        ("Shift Schedule", "Day Shift (06:00-18:00), Night Shift (18:00-06:00)", "Confirm if same 2-shift schedule"),
+    ]
+    for i, (field, val, note) in enumerate(station_rows, start=5):
+        ws1.row_dimensions[i].height = 22
+        c_f = ws1.cell(row=i, column=1, value=field)
+        c_v = ws1.cell(row=i, column=2, value=val)
+        c_n = ws1.cell(row=i, column=3, value=note)
+        c_f.font = BOLD_FONT
+        c_v.font = REG_FONT
+        c_n.font = EXAMPLE_FONT
+        c_v.fill = INPUT_FILL if val == "" else GREEN_FILL
+        for c in (c_f, c_v, c_n):
+            c.border = BORDER
+            c.alignment = Alignment(vertical="center", wrap_text=True)
+
+    # 2. Tanks & Dips
+    ws2 = setup_sheet(
+        "2. Tanks & Dips",
+        f"{display_st} — Underground Fuel Tanks & Opening Dips",
+        "List every underground fuel tank. Replace the grey example rows with actual tanks and Day-0 opening dip readings (in Litres).",
+        ["Tank Name", "Fuel Product (PETROL / DIESEL / KEROSENE)", "Tank Capacity (Litres)", "Opening Dip (Litres)", "Notes"],
+        [28, 36, 22, 22, 32],
+    )
+    tank_examples = [
+        ("Tank 1 - Petrol (Example)", "PETROL", 30000, "", "Replace with actual tank"),
+        ("Tank 2 - Diesel (Example)", "DIESEL", 30000, "", "Replace with actual tank"),
+    ]
+    for i in range(5, 17):
+        ws2.row_dimensions[i].height = 21
+        is_ex = (i - 5) < len(tank_examples)
+        for col in range(1, 6):
+            val = tank_examples[i - 5][col - 1] if is_ex else ""
+            cell = ws2.cell(row=i, column=col, value=val)
+            cell.border = BORDER
+            cell.font = EXAMPLE_FONT if is_ex else REG_FONT
+            cell.fill = EXAMPLE_FILL if is_ex else (INPUT_FILL if col <= 4 else PatternFill())
+            cell.alignment = Alignment(vertical="center", horizontal="right" if col in (3, 4) else "left")
+
+    # 3. Pumps & Nozzles
+    ws3 = setup_sheet(
+        "3. Pumps & Nozzles",
+        f"{display_st} — Pump Groups, Nozzles & Opening Meter Readings",
+        "List every pump nozzle, which Pump Group/Island it belongs to, which Tank feeds it, and its Day-0 Opening Electronic & Manual meter readings.",
+        ["Pump Group / Island", "Nozzle Name", "Linked Tank Name", "Fuel Product", "Opening Electronic Meter", "Opening Manual Meter"],
+        [22, 22, 26, 16, 24, 24],
+    )
+    nozzle_examples = [
+        ("PUMP 1", "PMS 1", "Tank 1 - Petrol", "PETROL", "", ""),
+        ("PUMP 1", "AGO 1", "Tank 2 - Diesel", "DIESEL", "", ""),
+        ("PUMP 2", "PMS 2", "Tank 1 - Petrol", "PETROL", "", ""),
+        ("PUMP 2", "AGO 2", "Tank 2 - Diesel", "DIESEL", "", ""),
+    ]
+    for i in range(5, 31):
+        ws3.row_dimensions[i].height = 21
+        is_ex = (i - 5) < len(nozzle_examples)
+        for col in range(1, 7):
+            val = nozzle_examples[i - 5][col - 1] if is_ex else ""
+            cell = ws3.cell(row=i, column=col, value=val)
+            cell.border = BORDER
+            cell.font = EXAMPLE_FONT if is_ex else REG_FONT
+            cell.fill = EXAMPLE_FILL if is_ex else INPUT_FILL
+            cell.alignment = Alignment(vertical="center", horizontal="right" if col in (5, 6) else "left")
+
+    # 4. M-Pesa Tills
+    ws4 = setup_sheet(
+        "4. M-Pesa Tills",
+        f"{display_st} — M-Pesa Tills & Bank Settlement Mapping",
+        "List all active M-Pesa Tills at this station, which Pump Group(s) use each till, and which bank account it settles into.",
+        ["Till Name", "Till Number / Shortcode", "Linked Pump Group(s)", "Settlement Bank Name", "Notes"],
+        [20, 24, 30, 26, 30],
+    )
+    till_examples = [
+        ("TILL 1", "e.g. 123456", "PUMP 1", "Equity Bank", "Replace with actual till"),
+        ("TILL 2", "e.g. 123457", "PUMP 2", "Equity Bank", "Replace with actual till"),
+        ("TILL LUBES", "e.g. 123458", "Lubes & Accessories", "Equity Bank", "If separate till for dry stock"),
+    ]
+    for i in range(5, 17):
+        ws4.row_dimensions[i].height = 21
+        is_ex = (i - 5) < len(till_examples)
+        for col in range(1, 6):
+            val = till_examples[i - 5][col - 1] if is_ex else ""
+            cell = ws4.cell(row=i, column=col, value=val)
+            cell.border = BORDER
+            cell.font = EXAMPLE_FONT if is_ex else REG_FONT
+            cell.fill = EXAMPLE_FILL if is_ex else (INPUT_FILL if col <= 4 else PatternFill())
+            cell.alignment = Alignment(vertical="center")
+
+    # 5. Staff & Logins
+    ws5 = setup_sheet(
+        "5. Staff & Logins",
+        f"{display_st} — CSAs, Head CSAs & Station Managers",
+        "List all staff assigned to this station. Email is required only for Head CSAs / Managers who will log into ERPNext.",
+        ["Full Name", "Role (CSA / HEAD CSA / Manager)", "Phone Number", "Login Email (Head CSA / Manager only)", "Notes"],
+        [28, 30, 18, 36, 26],
+    )
+    staff_examples = [
+        ("Jane Doe (Example)", "HEAD CSA", "07XXXXXXXX", "jane@kilibet.co.ke", "Gets ERPNext login"),
+        ("John Kiprop (Example)", "CSA", "07XXXXXXXX", "", "Forecourt attendant"),
+    ]
+    for i in range(5, 30):
+        ws5.row_dimensions[i].height = 21
+        is_ex = (i - 5) < len(staff_examples)
+        for col in range(1, 6):
+            val = staff_examples[i - 5][col - 1] if is_ex else ""
+            cell = ws5.cell(row=i, column=col, value=val)
+            cell.border = BORDER
+            cell.font = EXAMPLE_FONT if is_ex else REG_FONT
+            cell.fill = EXAMPLE_FILL if is_ex else (INPUT_FILL if col <= 4 else PatternFill())
+            cell.alignment = Alignment(vertical="center")
+
+    # 6. Prices & Opening Stock
+    ws6 = setup_sheet(
+        "6. Prices & Opening Stock",
+        f"{display_st} — Fuel & Dry Stock Selling Prices + Day-0 Opening Stock Count",
+        "Pre-filled live from ERPNext active items & Standard Selling prices. Update Selling Price if different, and enter Day-0 Opening Forecourt & Store quantities.",
+        [
+            "Item Code",
+            "Item Name",
+            "Item Group",
+            "UOM",
+            "Ref Price (Standard)",
+            f"{display_st} Selling Price (KES)",
+            "Opening Forecourt Qty",
+            "Opening Store Qty",
+            "Buying / Cost Rate (Optional)",
+        ],
+        [26, 36, 22, 10, 20, 26, 20, 18, 24],
+    )
+
+    def sort_key(x):
+        g = (x.get("item_group") or "").upper()
+        n = (x.get("item_name") or "").upper()
+        is_fuel = 0 if ("FUEL" in g or n in ("PETROL", "DIESEL", "KEROSENE", "SUPER", "AGO", "PMS")) else 1
+        return (is_fuel, g, n)
+
+    sorted_items = sorted(items, key=sort_key)
+    for idx, it in enumerate(sorted_items, start=5):
+        ws6.row_dimensions[idx].height = 20
+        ref_p = flt(prices.get(it["name"]) or it.get("standard_rate") or 0)
+        val_r = flt(it.get("valuation_rate") or 0)
+        vals = [
+            it["name"],
+            it["item_name"],
+            it["item_group"],
+            it["stock_uom"],
+            ref_p if ref_p else "",
+            ref_p if ref_p else "",
+            "",
+            "",
+            val_r if val_r else "",
+        ]
+        is_fuel_row = sort_key(it)[0] == 0
+        for col, v in enumerate(vals, start=1):
+            cell = ws6.cell(row=idx, column=col, value=v)
+            cell.border = BORDER
+            cell.font = BOLD_FONT if is_fuel_row else REG_FONT
+            if col in (6, 7, 8):
+                cell.fill = INPUT_FILL
+            elif is_fuel_row:
+                cell.fill = GREEN_FILL
+            elif idx % 2 == 1:
+                cell.fill = ZEBRA_FILL
+            if col in (5, 6, 7, 8, 9):
+                cell.alignment = Alignment(horizontal="right", vertical="center")
+                if col in (5, 6, 9) and v != "":
+                    cell.number_format = "#,##0.00"
+            else:
+                cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    # 7. Credit Customers
+    ws7 = setup_sheet(
+        "7. Credit Customers",
+        f"{display_st} — Credit Customers Allowed at This Station",
+        "List any existing or new credit customers authorized to fuel on credit at this station.",
+        ["Customer Name", "Existing Kilibet Customer? (Yes/No)", "Phone / Contact", "Credit Limit (KES)", "Opening Balance (KES)", "Authorized Vehicles (Optional)"],
+        [32, 28, 18, 20, 22, 34],
+    )
+    for i in range(5, 25):
+        ws7.row_dimensions[i].height = 21
+        for col in range(1, 7):
+            cell = ws7.cell(row=i, column=col, value="")
+            cell.border = BORDER
+            cell.font = REG_FONT
+            cell.fill = INPUT_FILL
+            cell.alignment = Alignment(vertical="center", horizontal="right" if col in (4, 5) else "left")
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+
+    frappe.local.response.filename = f"{safe_file}_Onboarding_Template.xlsx"
+    frappe.local.response.filecontent = buf.getvalue()
+    frappe.local.response.type = "download"
+
 
