@@ -8588,12 +8588,8 @@ function render_purchases($wrapper) {
     function render_pur_item_dropdown(filter_text) {
         let items = window.PURCHASE_ITEMS || [];
         let q = (filter_text || '').toLowerCase().trim();
-        let active_st = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || (window.SHIFT_DOC && window.SHIFT_DOC.station) || station_name;
         
         let matched = items.filter(i => {
-            if (active_st && i.station && i.station !== active_st) {
-                return false;
-            }
             if (!q) return true;
             let n = (i.name || '').toLowerCase();
             let iname = (i.item_name || '').toLowerCase();

@@ -7346,19 +7346,46 @@ def undo_station_cards_posting(*args, **kwargs):
 def get_station_purchase_items(station=None):
     if not station:
         station = frappe.defaults.get_user_default("station") or frappe.defaults.get_user_default("Fuel Station")
-        
+
     if station:
-        items = frappe.db.sql("""
-            SELECT name, item_name, item_group, stock_uom, station
-            FROM `tabItem`
-            WHERE disabled = 0
-            AND (
-                station = %(station)s
-                OR station IS NULL
-                OR station = ''
+        st_info = frappe.db.get_value(
+            "Fuel Station",
+            station,
+            ["default_selling_price_list", "default_forecourt_warehouse", "default_store_warehouse"],
+            as_dict=True,
+        ) or {}
+        station_pl = st_info.get("default_selling_price_list") or ""
+        wh_list = [
+            w for w in (st_info.get("default_forecourt_warehouse"), st_info.get("default_store_warehouse"))
+            if w
+        ]
+
+        or_conditions = [
+            "i.station = %(station)s",
+            "i.station IS NULL",
+            "i.station = ''",
+        ]
+        params = {"station": station}
+
+        if station_pl and station_pl != "Standard Selling":
+            or_conditions.append(
+                "EXISTS (SELECT 1 FROM `tabItem Price` ip WHERE ip.item_code = i.name AND ip.price_list = %(price_list)s)"
             )
-            ORDER BY item_group ASC, item_name ASC
-        """, {"station": station}, as_dict=True)
+            params["price_list"] = station_pl
+
+        if wh_list:
+            or_conditions.append(
+                "EXISTS (SELECT 1 FROM `tabBin` b WHERE b.item_code = i.name AND b.warehouse IN %(warehouses)s)"
+            )
+            params["warehouses"] = tuple(wh_list)
+
+        items = frappe.db.sql(f"""
+            SELECT i.name, i.item_name, i.item_group, i.stock_uom, i.station
+            FROM `tabItem` i
+            WHERE i.disabled = 0
+              AND ({' OR '.join(or_conditions)})
+            ORDER BY i.item_group ASC, i.item_name ASC
+        """, params, as_dict=True)
     else:
         items = frappe.get_all(
             "Item",
@@ -7367,7 +7394,7 @@ def get_station_purchase_items(station=None):
             order_by="item_group asc, item_name asc",
             limit_page_length=5000
         )
-        
+
     return items
 
 
