@@ -231,7 +231,31 @@ doc_events = {
     },
     "Borrowed Product": {
         "after_insert": "fuel_management.fuel_management.api.on_borrowed_product_inserted"
-    }
+    },
+    "Stock Entry": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
+    "Sales Invoice": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
+    "Delivery Note": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
+    "Purchase Receipt": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
+    "Purchase Invoice": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
+    "Stock Reconciliation": {
+        "on_submit": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+        "on_cancel": "fuel_management.fuel_management.stock_validation.validate_no_negative_inventory_stock",
+    },
 }
 
 fixtures = [
