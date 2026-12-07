@@ -36,21 +36,37 @@ def _get_item_display(item_code):
     return item_code
 
 
-def _find_negative_sle(item_code, warehouse, posting_date, posting_time):
-    """Return the worst negative active SLE for (item_code, warehouse) at or after (posting_date, posting_time)."""
+def _find_negative_eod_sle(item_code, warehouse, posting_date):
+    """
+    Return the first date (>= posting_date) where the end-of-day balance for
+    (item_code, warehouse) drops below zero.
+
+    Uses end-of-day balance rather than intraday timestamps so that same-day
+    Stock Take adjustments (posted at 23:59:59) or same-day receipts don't
+    falsely block valid transfers/sales earlier in the same day.
+    """
     rows = frappe.db.sql(
         """
-        SELECT qty_after_transaction, posting_date, posting_time, voucher_type, voucher_no
-        FROM `tabStock Ledger Entry`
-        WHERE item_code = %s
-          AND warehouse = %s
-          AND is_cancelled = 0
-          AND (posting_date > %s OR (posting_date = %s AND posting_time >= %s))
-          AND qty_after_transaction < -0.0001
-        ORDER BY qty_after_transaction ASC, posting_date ASC, posting_time ASC
+        SELECT t.posting_date, t.qty_after_transaction
+        FROM (
+            SELECT posting_date,
+                   qty_after_transaction,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY posting_date
+                       ORDER BY posting_time DESC, creation DESC
+                   ) AS rn
+            FROM `tabStock Ledger Entry`
+            WHERE item_code = %s
+              AND warehouse = %s
+              AND is_cancelled = 0
+              AND posting_date >= %s
+        ) t
+        WHERE t.rn = 1
+          AND t.qty_after_transaction < -0.0001
+        ORDER BY t.posting_date ASC
         LIMIT 1
         """,
-        (item_code, warehouse, posting_date, posting_date, posting_time),
+        (item_code, warehouse, posting_date),
         as_dict=True,
     )
     return rows[0] if rows else None
@@ -121,11 +137,11 @@ def validate_no_negative_inventory_stock(doc, method=None):
         return
 
     violations = []
-    for (item_code, warehouse), (posting_date, posting_time) in pairs_to_check.items():
+    for (item_code, warehouse), (posting_date, _posting_time) in pairs_to_check.items():
         if _is_fuel_item(item_code):
             continue
 
-        neg_sle = _find_negative_sle(item_code, warehouse, posting_date, posting_time)
+        neg_sle = _find_negative_eod_sle(item_code, warehouse, posting_date)
         if neg_sle:
             violations.append(
                 {
@@ -135,7 +151,7 @@ def validate_no_negative_inventory_stock(doc, method=None):
                     "posting_date": neg_sle.posting_date,
                 }
             )
-        elif is_cancel:
+        else:
             bin_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
             if bin_qty < -0.0001:
                 violations.append(
