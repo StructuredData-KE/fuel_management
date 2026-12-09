@@ -141,27 +141,16 @@ def validate_no_negative_inventory_stock(doc, method=None):
         if _is_fuel_item(item_code):
             continue
 
-        neg_sle = _find_negative_eod_sle(item_code, warehouse, posting_date)
-        if neg_sle:
+        bin_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
+        if bin_qty < -0.0001:
             violations.append(
                 {
                     "item_code": item_code,
                     "warehouse": warehouse,
-                    "qty_after": flt(neg_sle.qty_after_transaction),
-                    "posting_date": neg_sle.posting_date,
+                    "qty_after": bin_qty,
+                    "posting_date": posting_date,
                 }
             )
-        else:
-            bin_qty = flt(frappe.db.get_value("Bin", {"item_code": item_code, "warehouse": warehouse}, "actual_qty"))
-            if bin_qty < -0.0001:
-                violations.append(
-                    {
-                        "item_code": item_code,
-                        "warehouse": warehouse,
-                        "qty_after": bin_qty,
-                        "posting_date": posting_date,
-                    }
-                )
 
     if not violations:
         return
