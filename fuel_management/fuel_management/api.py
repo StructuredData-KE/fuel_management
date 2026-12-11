@@ -302,7 +302,27 @@ def get_shift_report_data(shift_id):
         WHERE p.shift=%s AND p.docstatus < 2
         GROUP BY p.customer
     """, (shift_id,), as_dict=True)
-    customer_payments_total = sum([p.amount for p in payments_breakdown]) if payments_breakdown else 0.0
+    customer_payments_total = sum([flt(p.amount) for p in payments_breakdown]) if payments_breakdown else 0.0
+    customer_payments_cash_total = flt(frappe.db.sql("""
+        SELECT IFNULL(SUM(p.amount), 0)
+        FROM `tabCustomer Payment` p
+        WHERE p.shift=%s AND p.docstatus < 2 AND UPPER(IFNULL(p.mode_of_payment, '')) LIKE '%%CASH%%'
+    """, (shift_id,))[0][0])
+
+    # Shortage Payments (Non-Shift)
+    shortage_payments_breakdown = frappe.db.sql("""
+        SELECT IFNULL(e.employee_name, sp.employee) as employee_name,
+               sp.employee,
+               IFNULL(sp.payment_mode, 'Cash') as payment_mode,
+               SUM(sp.amount) as amount
+        FROM `tabStaff Shortage Payment` sp
+        LEFT JOIN `tabEmployee` e ON sp.employee = e.name
+        WHERE sp.shift_reference=%s AND sp.docstatus = 1
+        GROUP BY sp.employee, sp.payment_mode
+        ORDER BY employee_name ASC
+    """, (shift_id,), as_dict=True)
+    shortage_payments_total = sum([flt(s.amount) for s in shortage_payments_breakdown]) if shortage_payments_breakdown else 0.0
+    shortage_payments_cash_total = sum([flt(s.amount) for s in shortage_payments_breakdown if 'CASH' in (s.payment_mode or '').upper()]) if shortage_payments_breakdown else 0.0
     
     # Top Ups
     top_ups = frappe.db.sql("""
@@ -342,7 +362,11 @@ def get_shift_report_data(shift_id):
     return {
         "reconciliations": recons,
         "customer_payments_total": customer_payments_total,
+        "customer_payments_cash_total": customer_payments_cash_total,
         "customer_payments_breakdown": payments_breakdown,
+        "shortage_payments_total": shortage_payments_total,
+        "shortage_payments_cash_total": shortage_payments_cash_total,
+        "shortage_payments_breakdown": shortage_payments_breakdown,
         "topups_total": topups_total,
         "cards_breakdown": cards_breakdown,
         "invoices_breakdown": invoices_breakdown,
@@ -2073,6 +2097,25 @@ def get_debtors_data(station=None):
         cust_stn_map[c][st]['paid'] += flt(item.paid)
         cust_stn_map[c][st]['balance'] -= flt(item.paid)
 
+    # Resolve GL / Opening Journal Entries by cost_center / remarks to their actual station
+    station_cc_map = _build_station_cc_map()
+    gl_by_stn_rows = frappe.db.sql("""
+        SELECT party as customer, cost_center, remarks, SUM(debit - credit) as net_amt
+        FROM `tabGL Entry`
+        WHERE party_type = 'Customer'
+          AND is_cancelled = 0
+          AND (remarks IS NULL OR (remarks NOT LIKE '%%Shift Closure Accounting%%' AND remarks NOT LIKE '%%Customer Payment Reference%%'))
+        GROUP BY party, cost_center, remarks
+    """, as_dict=True)
+    gl_stn_assigned = {}
+    for gr in gl_by_stn_rows:
+        c = gr.customer
+        amt = flt(gr.net_amt)
+        if not c or abs(amt) < 0.005:
+            continue
+        resolved_st = _resolve_station_from_gl(gr.cost_center, gr.remarks, station_cc_map)
+        gl_stn_assigned.setdefault(c, []).append((resolved_st, amt))
+
     results = []
     
     for cust in all_cust_keys:
@@ -2106,7 +2149,12 @@ def get_debtors_data(station=None):
         # Station breakdown for this customer
         stn_dict = cust_stn_map.get(cust, {})
         primary_st = c_info.get('station') or (frappe.db.get_value("Fuel Station", {"status": "Active"}, "name") or "")
-        if opening_balance != 0:
+        if cust in gl_stn_assigned:
+            for resolved_st, amt in gl_stn_assigned[cust]:
+                target_st = resolved_st or primary_st
+                stn_dict.setdefault(target_st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
+                stn_dict[target_st]['balance'] += amt
+        elif opening_balance != 0:
             stn_dict.setdefault(primary_st, {'invoiced': 0.0, 'paid': 0.0, 'balance': 0.0})
             stn_dict[primary_st]['balance'] += opening_balance
 
@@ -2300,6 +2348,44 @@ def get_station_customers(station=None):
     """
     return frappe.db.sql(sql, params, as_dict=True)
 
+def _build_station_cc_map():
+    """Return {'by_cc': {cc_lower: station_name}, 'stations': [station_name, ...]} from Fuel Station."""
+    has_cc = frappe.db.has_column("Fuel Station", "cost_center")
+    fields = ["name", "cost_center"] if has_cc else ["name"]
+    rows = frappe.get_all("Fuel Station", fields=fields)
+    by_cc = {}
+    stations = []
+    for r in rows:
+        st_name = r.get("name")
+        if not st_name:
+            continue
+        stations.append(st_name)
+        cc = (r.get("cost_center") or "").strip()
+        if cc:
+            by_cc[cc.lower()] = st_name
+    return {"by_cc": by_cc, "stations": stations}
+
+
+def _resolve_station_from_gl(cost_center, remarks, station_cc_map):
+    """Infer Fuel Station name from a GL Entry's cost_center or remarks."""
+    cc_str = (cost_center or "").strip()
+    cc_l = cc_str.lower()
+    if cc_l and cc_l in station_cc_map.get("by_cc", {}):
+        return station_cc_map["by_cc"][cc_l]
+
+    haystack = f"{cc_str} {remarks or ''}".lower()
+    if haystack.strip():
+        for st in station_cc_map.get("stations", []):
+            st_l = st.lower()
+            if st_l in haystack:
+                return st
+            # Also match distinctive token like 'galana', 'litein', 'poa place'
+            for tok in ("galana", "litein", "poa place"):
+                if tok in st_l and tok in haystack:
+                    return st
+    return ""
+
+
 @frappe.whitelist()
 def get_customer_transactions(customer_id=None, customer=None, **kwargs):
     cust_id = customer_id or customer or kwargs.get('customer') or kwargs.get('customer_id')
@@ -2316,6 +2402,7 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
             voucher_type as ref_type,
             voucher_no as reference,
             remarks as description,
+            cost_center,
             debit,
             credit
         FROM `tabGL Entry`
@@ -2325,6 +2412,7 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
         AND (remarks IS NULL OR (remarks NOT LIKE '%%Shift Closure Accounting%%' AND remarks NOT LIKE '%%Customer Payment Reference%%'))
         ORDER BY posting_date ASC, creation ASC
     """, cust_id, as_dict=True)
+    station_cc_map = _build_station_cc_map()
     
     # 2. Shift Invoices
     shift_invoices = frappe.db.sql("""
@@ -2376,9 +2464,10 @@ def get_customer_transactions(customer_id=None, customer=None, **kwargs):
     all_raw = []
     
     for g in gl_entries:
+        gl_station = _resolve_station_from_gl(g.get('cost_center'), g.get('description'), station_cc_map)
         all_raw.append({
             'date': str(g.date),
-            'station': '',
+            'station': gl_station,
             'ref_type': g.ref_type or 'GL Entry',
             'voucher_type': g.ref_type or 'GL Entry',
             'reference': g.reference or '',
@@ -3956,7 +4045,7 @@ def get_recent_shortage_records(start_date=None, end_date=None, employee=None, r
     if record_type != 'Correction':
         payments = frappe.get_all('Staff Shortage Payment', 
             filters=filters_pay, 
-            fields=['name', 'employee', 'payment_mode', 'amount', 'date', 'creation', 'reference_no', 'remarks', 'cash_account'], 
+            fields=['name', 'employee', 'payment_mode', 'amount', 'date', 'creation', 'reference_no', 'remarks', 'cash_account', 'shift_reference'], 
             order_by='date desc, creation desc', 
             limit=query_limit)
         
@@ -8154,5 +8243,105 @@ def download_station_onboarding_template(station_name="", location=""):
     frappe.local.response.filename = f"{safe_file}_Onboarding_Template.xlsx"
     frappe.local.response.filecontent = buf.getvalue()
     frappe.local.response.type = "download"
+
+
+@frappe.whitelist()
+def get_station_main_cash_ledger(station=None, from_date=None, to_date=None):
+    """
+    Returns the live balance and running GL ledger for a Fuel Station's Main Cash Account
+    so CSAs / supervisors can track Shift Main Cash directly in the Shift Operation SPA.
+    """
+    from frappe.utils import flt, nowdate, add_days
+
+    if not station:
+        station = frappe.defaults.get_user_default("station")
+    if not station:
+        frappe.throw("Please select a Fuel Station.")
+
+    cash_account = frappe.db.get_value("Fuel Station", station, "cash_account")
+    if not cash_account:
+        return {
+            "station": station,
+            "account": None,
+            "current_balance": 0.0,
+            "opening_balance": 0.0,
+            "period_in": 0.0,
+            "period_out": 0.0,
+            "closing_balance": 0.0,
+            "entries": [],
+            "message": f"No Main Cash Account configured on Fuel Station '{station}'."
+        }
+
+    to_date = to_date or nowdate()
+    from_date = from_date or add_days(to_date, -14)
+
+    # 1. All-time live balance
+    current_balance = flt(frappe.db.sql("""
+        SELECT IFNULL(SUM(debit - credit), 0)
+        FROM `tabGL Entry`
+        WHERE account = %s AND is_cancelled = 0
+    """, (cash_account,))[0][0])
+
+    # 2. Opening balance strictly before from_date
+    opening_balance = flt(frappe.db.sql("""
+        SELECT IFNULL(SUM(debit - credit), 0)
+        FROM `tabGL Entry`
+        WHERE account = %s AND is_cancelled = 0 AND posting_date < %s
+    """, (cash_account, from_date))[0][0])
+
+    # 3. Period GL entries with Journal Entry user_remark
+    rows = frappe.db.sql("""
+        SELECT
+            gl.name,
+            gl.posting_date,
+            gl.voucher_type,
+            gl.voucher_no,
+            gl.against,
+            gl.debit,
+            gl.credit,
+            COALESCE(NULLIF(gl.remarks, ''), NULLIF(je.user_remark, ''), gl.against, gl.voucher_type) AS description,
+            gl.creation
+        FROM `tabGL Entry` gl
+        LEFT JOIN `tabJournal Entry` je
+            ON gl.voucher_type = 'Journal Entry' AND gl.voucher_no = je.name
+        WHERE gl.account = %s
+          AND gl.is_cancelled = 0
+          AND gl.posting_date BETWEEN %s AND %s
+        ORDER BY gl.posting_date ASC, gl.creation ASC
+    """, (cash_account, from_date, to_date), as_dict=True)
+
+    running = opening_balance
+    period_in = 0.0
+    period_out = 0.0
+    entries = []
+    for r in rows:
+        dr = flt(r.debit)
+        cr = flt(r.credit)
+        running += (dr - cr)
+        period_in += dr
+        period_out += cr
+        entries.append({
+            "posting_date": str(r.posting_date),
+            "voucher_type": r.voucher_type,
+            "voucher_no": r.voucher_no,
+            "description": r.description or "",
+            "debit": dr,
+            "credit": cr,
+            "balance": running,
+        })
+
+    return {
+        "station": station,
+        "account": cash_account,
+        "from_date": str(from_date),
+        "to_date": str(to_date),
+        "current_balance": current_balance,
+        "opening_balance": opening_balance,
+        "period_in": period_in,
+        "period_out": period_out,
+        "closing_balance": running,
+        "entries": entries,
+    }
+
 
 

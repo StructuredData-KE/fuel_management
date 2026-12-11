@@ -7331,6 +7331,181 @@ def get_executive_shift_report_detail(shift_name):
     }
 
 
+@frappe.whitelist()
+def get_direct_payment_form_options():
+    """Return customers, active stations, and Bank/Cash deposit accounts for recording direct/backdated customer payments."""
+    company = (
+        frappe.defaults.get_user_default("Company")
+        or frappe.db.get_single_value("Global Defaults", "default_company")
+        or (frappe.get_all("Company", limit=1, pluck="name") or [None])[0]
+    )
+
+    customers = frappe.get_all(
+        "Customer",
+        filters={"disabled": 0},
+        fields=["name", "customer_name", "station"],
+        order_by="customer_name asc",
+        limit_page_length=0,
+    )
+
+    stations = frappe.get_all(
+        "Fuel Station",
+        fields=["name"],
+        order_by="name asc",
+        limit_page_length=0,
+    )
+
+    company_cond = "AND company = %s" if company else ""
+    params = (company,) if company else ()
+    accounts = frappe.db.sql(
+        f"""
+        SELECT name, account_name, account_type
+        FROM `tabAccount`
+        WHERE is_group = 0
+          AND disabled = 0
+          {company_cond}
+          AND (
+              account_type IN ('Bank', 'Cash')
+              OR account_name LIKE '%%Cards Holding%%'
+          )
+        ORDER BY
+          CASE WHEN account_type = 'Bank' THEN 1
+               WHEN account_type = 'Cash' THEN 2
+               ELSE 3 END,
+          account_name ASC
+        """,
+        params,
+        as_dict=True,
+    )
+
+    return {
+        "company": company,
+        "customers": customers,
+        "stations": [s.name for s in stations],
+        "accounts": accounts,
+    }
+
+
+@frappe.whitelist()
+def record_direct_customer_payment(
+    customer,
+    station,
+    posting_date,
+    deposit_account,
+    amount,
+    reference_no=None,
+    remarks=None,
+):
+    """
+    Post a direct or backdated Customer Payment as a clean Journal Entry
+    (Dr. Bank/Cash/M-Pesa Account, Cr. Customer Accounts Receivable)
+    tagged to the chosen Station without affecting any Shift Control Account.
+    """
+    from frappe.utils import flt, getdate, nowdate
+
+    allowed_roles = {"System Manager", "Fuel Station Owner", "Fuel Manager", "Accounts Manager", "Accounts User"}
+    if frappe.session.user != "Administrator" and not (set(frappe.get_roles()) & allowed_roles):
+        frappe.throw("You do not have permission to record direct customer payments.", frappe.PermissionError)
+
+    amt = flt(amount)
+    if amt <= 0:
+        frappe.throw("Payment amount must be greater than zero.")
+    if not customer or not frappe.db.exists("Customer", customer):
+        frappe.throw("Please select a valid Customer.")
+    if not station or not frappe.db.exists("Fuel Station", station):
+        frappe.throw("Please select a valid Station.")
+    if not deposit_account or not frappe.db.exists("Account", deposit_account):
+        frappe.throw("Please select a valid Deposit Account (Bank / Cash / M-Pesa).")
+
+    p_date = str(getdate(posting_date)) if posting_date else nowdate()
+
+    company = (
+        frappe.db.get_value("Account", deposit_account, "company")
+        or frappe.defaults.get_user_default("Company")
+        or frappe.db.get_single_value("Global Defaults", "default_company")
+    )
+    if not company:
+        frappe.throw("Could not determine Company for this Journal Entry.")
+
+    # Resolve Station Cost Center
+    station_cc = None
+    if frappe.db.has_column("Fuel Station", "cost_center"):
+        station_cc = frappe.db.get_value("Fuel Station", station, "cost_center")
+    if not station_cc:
+        station_cc = frappe.db.get_value(
+            "Cost Center",
+            {"company": company, "is_group": 0, "cost_center_name": ["like", f"%{station}%"]},
+            "name",
+        )
+    if not station_cc:
+        station_cc = frappe.get_cached_value("Company", company, "cost_center")
+
+    # Resolve Customer AR Account
+    ar_account = frappe.db.get_value(
+        "Party Account",
+        {"parent": customer, "parenttype": "Customer", "company": company},
+        "account",
+    ) or frappe.get_cached_value("Company", company, "default_receivable_account")
+    if not ar_account:
+        frappe.throw(f"No Accounts Receivable account configured for Customer {customer} / Company {company}.")
+
+    cust_name = frappe.db.get_value("Customer", customer, "customer_name") or customer
+    ref_clean = (reference_no or "").strip()
+    rem_clean = (remarks or "").strip()
+
+    remark_parts = [f"Direct Customer Payment ({station})", f"Customer: {cust_name}"]
+    if ref_clean:
+        remark_parts.append(f"Ref: {ref_clean}")
+    if rem_clean:
+        remark_parts.append(rem_clean)
+    full_remark = " | ".join(remark_parts)
+
+    je = frappe.new_doc("Journal Entry")
+    je.voucher_type = "Journal Entry"
+    je.company = company
+    je.posting_date = p_date
+    je.user_remark = full_remark
+    if ref_clean:
+        je.cheque_no = ref_clean
+        je.cheque_date = p_date
+
+    je.append(
+        "accounts",
+        {
+            "account": deposit_account,
+            "debit_in_account_currency": amt,
+            "cost_center": station_cc,
+            "user_remark": full_remark,
+        },
+    )
+    je.append(
+        "accounts",
+        {
+            "account": ar_account,
+            "party_type": "Customer",
+            "party": customer,
+            "credit_in_account_currency": amt,
+            "cost_center": station_cc,
+            "user_remark": full_remark,
+        },
+    )
+
+    je.flags.ignore_permissions = True
+    je.insert(ignore_permissions=True)
+    je.submit()
+    frappe.db.commit()
+
+    return {
+        "status": "success",
+        "journal_entry": je.name,
+        "posting_date": p_date,
+        "station": station,
+        "amount": amt,
+        "message": f"Recorded KES {amt:,.2f} payment for {cust_name} ({station}) on {p_date} via {je.name}.",
+    }
+
+
+
 
 
 

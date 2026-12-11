@@ -126,6 +126,109 @@
     transform: rotate(90deg);
 }
 
+/* Floating Save as PDF Button */
+#btn-exec-save-pdf {
+    position: fixed;
+    bottom: 22px;
+    right: 24px;
+    z-index: 950;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    background: #0f172a;
+    color: #ffffff;
+    border: 1px solid #334155;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+#btn-exec-save-pdf:hover {
+    background: #047857;
+    border-color: #059669;
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(4, 120, 87, 0.35);
+}
+
+/* Full-width Landscape Print Fix for Direct Ctrl+P */
+@media print {
+    @page {
+        size: A4 landscape;
+        margin: 8mm;
+    }
+
+    html, body {
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .exec-sidebar,
+    .exec-mobile-topbar,
+    .exec-mobile-bottom-nav,
+    .exec-sidebar-backdrop,
+    #btn-exec-save-pdf,
+    .navbar,
+    .page-head,
+    .no-print {
+        display: none !important;
+    }
+
+    .exec-dash-wrapper {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+    }
+
+    .exec-main {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        overflow: visible !important;
+    }
+
+    .exec-main * {
+        overflow: visible !important;
+    }
+
+    .exec-main table {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: 100% !important;
+        border-collapse: collapse !important;
+        font-size: 9px !important;
+        table-layout: auto !important;
+    }
+
+    .exec-main table th,
+    .exec-main table td {
+        padding: 4px 5px !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+    }
+
+    .exec-main thead {
+        display: table-header-group !important;
+    }
+
+    .exec-main tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+}
+
+
 
 
 

@@ -326,6 +326,10 @@ header.navbar .navbar-collapse,
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                         <span>Expenses</span>
                     </a>
+                    <a href="#" class="nav-item" id="nav-main-cash" data-target="tab-main-cash" data-keywords="main cash account shift cash ledger balance banking">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>
+                        <span>Shift Main Cash A/C</span>
+                    </a>
                     <a href="#" class="nav-item" id="nav-cash-transfers" data-target="tab-cash-transfers" data-keywords="cash transfers bank external banking deposit">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
                         <span>Cash Transfers (Bank/Ext)</span>
@@ -360,6 +364,10 @@ header.navbar .navbar-collapse,
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></svg>
                         <span>Store Inventory</span>
                     </a>
+                    <a href="#" class="nav-item" data-target="tab-grease-stock" data-keywords="grease stock greasing closing opening top up service bay consumption">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path d="M8 14h8"/><path d="M10 17h4"/></svg>
+                        <span>Grease Stock</span>
+                    </a>
                     <a href="#" class="nav-item" data-target="tab-stock-transfer" data-keywords="stock transfer issue forecourt store">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 3v18"/><path d="M10 14l7 7 7-7"/><path d="M7 21V3"/><path d="M14 10L7 3 0 10"/></svg>
                         <span>Stock Transfer</span>
@@ -369,6 +377,10 @@ header.navbar .navbar-collapse,
                             <path d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"></path>
                         </svg>
                         <span>Borrowed Products</span>
+                    </a>
+                    <a href="#" class="nav-item" data-target="tab-fuel-delivery" id="nav-fuel-delivery" data-keywords="fuel delivery analysis offload tanker dip before after meter variance email director">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path d="M9 14l2 2 4-4"/></svg>
+                        <span>Fuel Delivery Analysis</span>
                     </a>
                     <a href="#" class="nav-item" data-target="tab-stock-take" id="nav-stock-take" style="display: none;" data-keywords="stock take count physical audit admin">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/><path d="m9 14 2 2 4-4"/></svg>
@@ -2930,10 +2942,10 @@ header.navbar .navbar-collapse,
                     </div>
                     <div>
                         <h3 style="margin: 0; font-size: 1.35rem; font-weight: 800; color: #0f172a; letter-spacing: -0.01em;">
-                            Greasing Sales & Inventory
+                            Greasing Sales
                         </h3>
                         <div style="font-size: 0.82rem; color: #64748b; margin-top: 2px;">
-                            Manage physical grease inventory (KG), record vehicle lubrication services, and track CSA service revenue
+                            Record vehicle lubrication services and track CSA service revenue
                         </div>
                     </div>
                 </div>
@@ -2952,162 +2964,11 @@ header.navbar .navbar-collapse,
                 </div>
             </div>
 
-            <!-- SECTION 1: GREASE INVENTORY TRACKING (KG) -->
-            <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 1.35rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.15rem; flex-wrap: wrap; gap: 0.5rem;">
-                    <div style="font-size: 0.85rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.5rem;">
-                        <span>⚖️ 1. Grease Inventory Stock Tracking</span>
-                    </div>
-                    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <button type="button" id="btn-toggle-grease-issue" class="btn btn-sm" style="background: #1d4ed8; color: #ffffff; border: none; border-radius: 7px; padding: 0.35rem 0.85rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 1px 3px rgba(29,78,216,0.25);">
-                            <span>📦 + Issue Grease from Store</span>
-                        </button>
-                        <div style="font-size: 0.75rem; font-weight: 700; color: #475569; background: #e2e8f0; padding: 0.25rem 0.65rem; border-radius: 6px; display: flex; align-items: center; gap: 0.35rem;">
-                            <span>Formula: (Opening + Top-Up) - Closing = Used</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Collapsible Panel: Issue Grease Tin from Store/Forecourt to Service Bay -->
-                <div id="grease-issue-panel" style="display: none; background: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 12px; padding: 1rem 1.15rem; margin-bottom: 1.15rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.4rem;">
-                        <div>
-                            <div style="font-size: 0.82rem; font-weight: 800; color: #1e3a8a;">📦 Issue Grease from Store / Forecourt to Service Bay</div>
-                            <div style="font-size: 0.72rem; color: #3b82f6; margin-top: 1px;">Deducts stock via Material Issue (Dr. Cost of Greasing Materials / Cr. Stock In Hand) & auto-adds KG to Top-Up. No cash charged to CSA.</div>
-                        </div>
-                        <button type="button" id="btn-close-grease-issue" style="background: transparent; border: none; color: #64748b; font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px;">✕</button>
-                    </div>
-
-                    <div style="display: grid; grid-template-columns: 1.2fr 1.8fr 0.7fr 1.2fr 1.2fr auto; gap: 0.65rem; align-items: flex-end;" id="grease-issue-form-grid">
-                        <div class="form-group" style="margin-bottom: 0;">
-                            <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Source Warehouse *</label>
-                            <select id="grease-issue-warehouse" class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
-                                <option value="">Loading warehouses...</option>
-                            </select>
-                        </div>
-                        <div class="form-group" id="grease-issue-item-combobox" style="margin-bottom: 0; position: relative;">
-                            <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Grease Item *</label>
-                            <div style="position: relative; display: flex; align-items: center;">
-                                <input type="text" id="grease-issue-item-search" autocomplete="off" placeholder="Type to search grease item..." class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px; padding-right: 24px; width: 100%; outline: none;">
-                                <span style="position: absolute; right: 8px; font-size: 11px; color: #64748b; pointer-events: none;">▾</span>
-                            </div>
-                            <div id="grease-issue-item-dropdown" style="display: none; position: absolute; top: calc(100% + 3px); left: 0; width: 100%; min-width: 320px; max-height: 250px; overflow-y: auto; background: #ffffff; border: 1px solid #93c5fd; border-radius: 8px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); z-index: 1060;"></div>
-                            <select id="grease-issue-item" class="spa-input" style="display: none;">
-                                <option value="">Select Grease Item...</option>
-                            </select>
-                        </div>
-                        <div class="form-group" style="margin-bottom: 0;">
-                            <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Qty (Tins) *</label>
-                            <input type="number" id="grease-issue-qty" class="spa-input" value="1" min="0.5" step="0.5" style="height: 36px; font-size: 0.85rem; font-weight: 700; text-align: right; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
-                        </div>
-                        <div class="form-group" style="margin-bottom: 0;">
-                            <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Issued To (CSA / Mechanic)</label>
-                            <select id="grease-issue-csa" class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
-                                <option value="">Current User</option>
-                            </select>
-                        </div>
-                        <div class="form-group" style="margin-bottom: 0;">
-                            <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Note (Optional)</label>
-                            <input type="text" id="grease-issue-note" class="spa-input" placeholder="e.g. Service bay drum refill" style="height: 36px; font-size: 0.78rem; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
-                        </div>
-                        <div>
-                            <button type="button" id="btn-submit-grease-issue" class="btn btn-sm" style="height: 36px; background: #059669; color: #fff; border: none; border-radius: 7px; padding: 0 14px; font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
-                                ✓ Issue to Bay
-                            </button>
-                        </div>
-                    </div>
-
-                    <div id="grease-issue-preview" style="margin-top: 0.65rem; font-size: 0.75rem; color: #1e3a8a; background: #dbeafe; border-radius: 6px; padding: 0.45rem 0.75rem; display: none; font-weight: 600;"></div>
-                </div>
-
-                <!-- 4 Grid Columns for Inventory Metrics -->
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; align-items: stretch;">
-                    
-                    <!-- Opening Balance (Read-Only, auto-carried from previous shift) -->
-                    <div class="form-group" style="margin-bottom: 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem;">
-                        <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center;">
-                            <span>Opening Stock</span>
-                            <span style="background: #e2e8f0; color: #475569; font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">🔒 READ-ONLY</span>
-                        </label>
-                        <div style="position: relative;">
-                            <input type="number" id="greasing-opening-balance" class="spa-input" placeholder="0.00" step="0.01" readonly disabled style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #475569; background: #f1f5f9; cursor: not-allowed;">
-                            <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
-                        </div>
-                    </div>
-
-                    <!-- Top-Up -->
-                    <div class="form-group" style="margin-bottom: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem;">
-                        <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center;">
-                            <span>Top-Up / Added</span>
-                            <span style="background: #eff6ff; color: #2563eb; font-size: 0.7rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">+ IN</span>
-                        </label>
-                        <div style="position: relative;">
-                            <input type="number" id="greasing-top-up" class="spa-input" placeholder="0.00" step="0.01" style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #1e40af; background: #ffffff;">
-                            <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
-                        </div>
-                    </div>
-
-                    <!-- Closing Balance (Required before closing shift) -->
-                    <div class="form-group" style="margin-bottom: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.5rem;">
-                        <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center;">
-                            <span>Closing Stock <span style="color:#ef4444;">*</span></span>
-                            <span id="greasing-closing-badge" style="background: #fef2f2; color: #dc2626; font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">REQUIRED</span>
-                        </label>
-                        <div style="display: flex; gap: 0.45rem; align-items: center;">
-                            <div style="position: relative; flex: 1;">
-                                <input type="number" id="greasing-closing-balance" class="spa-input" placeholder="Enter closing kg..." min="0" step="0.01" style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #0f172a; background: #ffffff; width: 100%;">
-                                <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
-                            </div>
-                            <button type="button" id="btn-save-greasing-stock" style="height: 42px; padding: 0 0.85rem; background: #059669; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; box-shadow: 0 1px 3px rgba(5,150,105,0.3);" title="Save Closing Grease Stock (even with 0 greasing sales)">Save Stock</button>
-                        </div>
-                    </div>
-
-                    <!-- Total Grease Used (KPI Highlight) -->
-                    <div class="form-group" style="margin-bottom: 0; background: #fffbeb; border: 2px solid #fde68a; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between;">
-                        <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <span style="font-weight: 800; color: #92400e; font-size: 0.8rem; text-transform: uppercase;">Total Grease Used</span>
-                            <span style="background: #fef3c7; color: #b45309; font-size: 0.7rem; font-weight: 800; padding: 2px 6px; border-radius: 4px;">CONSUMPTION</span>
-                        </div>
-                        <div style="display: flex; align-items: baseline; justify-content: flex-end; gap: 0.35rem; margin-top: 0.25rem;">
-                            <span id="greasing-total-used-display" style="font-size: 1.45rem; font-weight: 900; color: #b45309; font-family: monospace;">0.00</span>
-                            <span style="font-weight: 800; font-size: 0.95rem; color: #d97706;">KG</span>
-                        </div>
-                        <input type="hidden" id="greasing-total-used" value="0">
-                    </div>
-
-                </div>
-
-                <!-- Grease Issued to Service Bay Log (This Shift) + Admin Reverse Safeguard -->
-                <div id="grease-issued-log-wrap" style="display: none; margin-top: 1rem; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.85rem; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.4rem;">
-                        <span style="font-size: 0.75rem; font-weight: 800; color: #1e3a8a; text-transform: uppercase;">📦 Grease Issued from Store to Service Bay (This Shift)</span>
-                        <span id="grease-issued-summary-badge" style="font-size: 0.72rem; font-weight: 700; color: #059669; font-family: monospace;">0.00 KG • COGS KES 0.00</span>
-                    </div>
-                    <div style="overflow-x: auto;">
-                        <table style="width: 100%; border-collapse: collapse; font-size: 0.76rem;">
-                            <thead>
-                                <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569; font-size: 0.7rem; text-transform: uppercase;">
-                                    <th style="padding: 6px 10px; text-align: left;">Stock Entry #</th>
-                                    <th style="padding: 6px 10px; text-align: left;">Grease Item</th>
-                                    <th style="padding: 6px 10px; text-align: left;">From Warehouse</th>
-                                    <th style="padding: 6px 10px; text-align: right;">Qty</th>
-                                    <th style="padding: 6px 10px; text-align: right;">Added (KG)</th>
-                                    <th style="padding: 6px 10px; text-align: right;">Cost (COGS)</th>
-                                    <th style="padding: 6px 10px; text-align: left;">Issued To</th>
-                                    <th style="padding: 6px 10px; text-align: center; width: 90px;">Safeguard</th>
-                                </tr>
-                            </thead>
-                            <tbody id="grease-issued-log-body"></tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- SECTION 2: SERVICE / POS ENTRY ZONE -->
+            <!-- SECTION 1: SERVICE / POS ENTRY ZONE -->
             <div style="background: #f0fdf4; border: 2px solid #86efac; border-radius: 14px; padding: 1.35rem; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(16,185,129,0.06);">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.15rem; flex-wrap: wrap; gap: 0.5rem;">
                     <div style="font-size: 0.85rem; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.5rem;">
-                        <span>🚗 2. Record Vehicle Greasing Service</span>
+                        <span>🚗 Record Vehicle Greasing Service</span>
                     </div>
                     <span style="background: #dcfce7; color: #15803d; font-size: 0.75rem; font-weight: 700; padding: 0.25rem 0.75rem; border-radius: 6px; border: 1px solid #bbf7d0;">
                         ⚡ Auto-Pricing Active
@@ -3209,10 +3070,204 @@ header.navbar .navbar-collapse,
             <!-- SECTION 4: SAVE ACTION BUTTON -->
             <button class="btn-primary" id="btn-save-greasing" style="width: 100%; justify-content: center; font-size: 1.1rem; font-weight: 800; padding: 0.95rem 1.5rem; background: #1e3a8a; border-radius: 10px; box-shadow: 0 4px 6px -1px rgba(30,58,138,0.25); display: flex; align-items: center; gap: 0.5rem;">
                 <span class="spinner hidden"></span>
-                <span>💾 Save Greasing Data</span>
+                <span>💾 Save Greasing Sales</span>
             </button>
 
         </div>
+    </div>
+</section>
+
+<!-- GREASE STOCK (SEPARATE MODULE) -->
+<section id="tab-grease-stock" class="tab-pane" style="margin-top: -1rem;">
+    <div class="dash-card center-card" style="max-width: 1100px; width: 100%; padding: 1.75rem; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.04);">
+
+        <!-- Header with Title, Icon & Shift Context Badges -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; border-bottom: 1px solid #f1f5f9; padding-bottom: 1.25rem;">
+            <div style="display: flex; align-items: center; gap: 0.85rem;">
+                <div style="background: #fef3c7; color: #d97706; width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; border: 1px solid #fde68a; box-shadow: 0 2px 4px rgba(217,119,6,0.1);">
+                    ⚖️
+                </div>
+                <div>
+                    <h3 style="margin: 0; font-size: 1.35rem; font-weight: 800; color: #0f172a; letter-spacing: -0.01em;">
+                        Grease Stock
+                    </h3>
+                    <div style="font-size: 0.82rem; color: #64748b; margin-top: 2px;">
+                        Track opening stock, issue grease from store to the service bay, and save closing grease stock (KG)
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shift Context Metadata Badges -->
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+                <span style="background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.75rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <span>📅 Shift:</span> <strong id="grease-stock-shift-name">--</strong>
+                </span>
+                <span style="background: #f8fafc; color: #475569; border: 1px solid #e2e8f0; font-size: 0.78rem; font-weight: 600; padding: 0.3rem 0.75rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <span>📆 Date:</span> <strong id="grease-stock-shift-date">--</strong>
+                </span>
+                <span id="grease-stock-status-badge" style="background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-size: 0.78rem; font-weight: 800; padding: 0.3rem 0.75rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                    <span>● Active Shift</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- GREASE INVENTORY STOCK TRACKING (KG) -->
+        <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 1.35rem; margin-bottom: 1.5rem; box-shadow: 0 1px 3px rgba(0,0,0,0.02);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.15rem; flex-wrap: wrap; gap: 0.5rem;">
+                <div style="font-size: 0.85rem; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; gap: 0.5rem;">
+                    <span>⚖️ Grease Inventory Stock Tracking</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" id="btn-toggle-grease-issue" class="btn btn-sm" style="background: #1d4ed8; color: #ffffff; border: none; border-radius: 7px; padding: 0.35rem 0.85rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; box-shadow: 0 1px 3px rgba(29,78,216,0.25);">
+                        <span>📦 + Issue Grease from Store</span>
+                    </button>
+                    <div style="font-size: 0.75rem; font-weight: 700; color: #475569; background: #e2e8f0; padding: 0.25rem 0.65rem; border-radius: 6px; display: flex; align-items: center; gap: 0.35rem;">
+                        <span>Formula: (Opening + Top-Up) - Closing = Used</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Collapsible Panel: Issue Grease Tin from Store/Forecourt to Service Bay -->
+            <div id="grease-issue-panel" style="display: none; background: #eff6ff; border: 1.5px solid #93c5fd; border-radius: 12px; padding: 1rem 1.15rem; margin-bottom: 1.15rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; flex-wrap: wrap; gap: 0.4rem;">
+                    <div>
+                        <div style="font-size: 0.82rem; font-weight: 800; color: #1e3a8a;">📦 Issue Grease from Store / Forecourt to Service Bay</div>
+                        <div style="font-size: 0.72rem; color: #3b82f6; margin-top: 1px;">Deducts stock via Material Issue (Dr. Cost of Greasing Materials / Cr. Stock In Hand) & auto-adds KG to Top-Up. No cash charged to CSA.</div>
+                    </div>
+                    <button type="button" id="btn-close-grease-issue" style="background: transparent; border: none; color: #64748b; font-size: 1rem; font-weight: 700; cursor: pointer; padding: 2px 6px;">✕</button>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1.2fr 1.8fr 0.7fr 1.2fr 1.2fr auto; gap: 0.65rem; align-items: flex-end;" id="grease-issue-form-grid">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Source Warehouse *</label>
+                        <select id="grease-issue-warehouse" class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
+                            <option value="">Loading warehouses...</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="grease-issue-item-combobox" style="margin-bottom: 0; position: relative;">
+                        <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Grease Item *</label>
+                        <div style="position: relative; display: flex; align-items: center;">
+                            <input type="text" id="grease-issue-item-search" autocomplete="off" placeholder="Type to search grease item..." class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px; padding-right: 24px; width: 100%; outline: none;">
+                            <span style="position: absolute; right: 8px; font-size: 11px; color: #64748b; pointer-events: none;">▾</span>
+                        </div>
+                        <div id="grease-issue-item-dropdown" style="display: none; position: absolute; top: calc(100% + 3px); left: 0; width: 100%; min-width: 320px; max-height: 250px; overflow-y: auto; background: #ffffff; border: 1px solid #93c5fd; border-radius: 8px; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14); z-index: 1060;"></div>
+                        <select id="grease-issue-item" class="spa-input" style="display: none;">
+                            <option value="">Select Grease Item...</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Qty (Tins) *</label>
+                        <input type="number" id="grease-issue-qty" class="spa-input" value="1" min="0.5" step="0.5" style="height: 36px; font-size: 0.85rem; font-weight: 700; text-align: right; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Issued To (CSA / Mechanic)</label>
+                        <select id="grease-issue-csa" class="spa-input" style="height: 36px; font-size: 0.8rem; font-weight: 600; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
+                            <option value="">Current User</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.72rem; font-weight: 700; color: #1e293b; display: block; margin-bottom: 3px;">Note (Optional)</label>
+                        <input type="text" id="grease-issue-note" class="spa-input" placeholder="e.g. Service bay drum refill" style="height: 36px; font-size: 0.78rem; background: #fff; border: 1px solid #93c5fd; border-radius: 7px;">
+                    </div>
+                    <div>
+                        <button type="button" id="btn-submit-grease-issue" class="btn btn-sm" style="height: 36px; background: #059669; color: #fff; border: none; border-radius: 7px; padding: 0 14px; font-size: 0.78rem; font-weight: 700; cursor: pointer; white-space: nowrap;">
+                            ✓ Issue to Bay
+                        </button>
+                    </div>
+                </div>
+
+                <div id="grease-issue-preview" style="margin-top: 0.65rem; font-size: 0.75rem; color: #1e3a8a; background: #dbeafe; border-radius: 6px; padding: 0.45rem 0.75rem; display: none; font-weight: 600;"></div>
+            </div>
+
+            <!-- 4 Grid Columns for Inventory Metrics -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; align-items: stretch;">
+                
+                <!-- Opening Balance (Read-Only, auto-carried from previous shift) -->
+                <div class="form-group" style="margin-bottom: 0; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem;">
+                    <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center;">
+                        <span>Opening Stock</span>
+                        <span style="background: #e2e8f0; color: #475569; font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">🔒 READ-ONLY</span>
+                    </label>
+                    <div style="position: relative;">
+                        <input type="number" id="greasing-opening-balance" class="spa-input" placeholder="0.00" step="0.01" readonly disabled style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #475569; background: #f1f5f9; cursor: not-allowed;">
+                        <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
+                    </div>
+                </div>
+
+                <!-- Top-Up -->
+                <div class="form-group" style="margin-bottom: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem;">
+                    <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0.4rem; display: flex; justify-content: space-between; align-items: center;">
+                        <span>Top-Up / Added</span>
+                        <span style="background: #eff6ff; color: #2563eb; font-size: 0.7rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">+ IN</span>
+                    </label>
+                    <div style="position: relative;">
+                        <input type="number" id="greasing-top-up" class="spa-input" placeholder="0.00" step="0.01" style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #1e40af; background: #ffffff;">
+                        <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
+                    </div>
+                </div>
+
+                <!-- Closing Balance (Required before closing shift) -->
+                <div class="form-group" style="margin-bottom: 0; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                    <label style="font-weight: 700; color: #475569; font-size: 0.8rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center;">
+                        <span>Closing Stock <span style="color:#ef4444;">*</span></span>
+                        <span id="greasing-closing-badge" style="background: #fef2f2; color: #dc2626; font-size: 0.68rem; font-weight: 800; padding: 1px 6px; border-radius: 4px;">REQUIRED</span>
+                    </label>
+                    <div style="display: flex; gap: 0.45rem; align-items: center;">
+                        <div style="position: relative; flex: 1;">
+                            <input type="number" id="greasing-closing-balance" class="spa-input" placeholder="Enter closing kg..." min="0" step="0.01" style="height: 42px; font-size: 1.1rem; font-weight: 700; border: 1.5px solid #cbd5e1; border-radius: 8px; padding-right: 2.5rem; text-align: right; color: #0f172a; background: #ffffff; width: 100%;">
+                            <span style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-weight: 700; color: #94a3b8; font-size: 0.8rem; pointer-events: none;">kg</span>
+                        </div>
+                        <button type="button" id="btn-save-greasing-stock" style="height: 42px; padding: 0 0.85rem; background: #059669; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; font-size: 0.78rem; cursor: pointer; white-space: nowrap; flex-shrink: 0; box-shadow: 0 1px 3px rgba(5,150,105,0.3);" title="Save Closing Grease Stock (even with 0 greasing sales)">Save Stock</button>
+                    </div>
+                </div>
+
+                <!-- Total Grease Used (KPI Highlight) -->
+                <div class="form-group" style="margin-bottom: 0; background: #fffbeb; border: 2px solid #fde68a; border-radius: 10px; padding: 0.85rem 1rem; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-weight: 800; color: #92400e; font-size: 0.8rem; text-transform: uppercase;">Total Grease Used</span>
+                        <span style="background: #fef3c7; color: #b45309; font-size: 0.7rem; font-weight: 800; padding: 2px 6px; border-radius: 4px;">CONSUMPTION</span>
+                    </div>
+                    <div style="display: flex; align-items: baseline; justify-content: flex-end; gap: 0.35rem; margin-top: 0.25rem;">
+                        <span id="greasing-total-used-display" style="font-size: 1.45rem; font-weight: 900; color: #b45309; font-family: monospace;">0.00</span>
+                        <span style="font-weight: 800; font-size: 0.95rem; color: #d97706;">KG</span>
+                    </div>
+                    <input type="hidden" id="greasing-total-used" value="0">
+                </div>
+
+            </div>
+
+            <!-- Grease Issued to Service Bay Log (This Shift) + Admin Reverse Safeguard -->
+            <div id="grease-issued-log-wrap" style="display: none; margin-top: 1rem; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
+                <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.85rem; background: #f1f5f9; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; gap: 0.4rem;">
+                    <span style="font-size: 0.75rem; font-weight: 800; color: #1e3a8a; text-transform: uppercase;">📦 Grease Issued from Store to Service Bay (This Shift)</span>
+                    <span id="grease-issued-summary-badge" style="font-size: 0.72rem; font-weight: 700; color: #059669; font-family: monospace;">0.00 KG • COGS KES 0.00</span>
+                </div>
+                <div style="overflow-x: auto;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 0.76rem;">
+                        <thead>
+                            <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; color: #475569; font-size: 0.7rem; text-transform: uppercase;">
+                                <th style="padding: 6px 10px; text-align: left;">Stock Entry #</th>
+                                <th style="padding: 6px 10px; text-align: left;">Grease Item</th>
+                                <th style="padding: 6px 10px; text-align: left;">From Warehouse</th>
+                                <th style="padding: 6px 10px; text-align: right;">Qty</th>
+                                <th style="padding: 6px 10px; text-align: right;">Added (KG)</th>
+                                <th style="padding: 6px 10px; text-align: right;">Cost (COGS)</th>
+                                <th style="padding: 6px 10px; text-align: left;">Issued To</th>
+                                <th style="padding: 6px 10px; text-align: center; width: 90px;">Safeguard</th>
+                            </tr>
+                        </thead>
+                        <tbody id="grease-issued-log-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- SAVE GREASE STOCK BUTTON -->
+        <button class="btn-primary" id="btn-save-grease-stock-main" style="width: 100%; justify-content: center; font-size: 1.05rem; font-weight: 800; padding: 0.9rem 1.5rem; background: #059669; border: none; border-radius: 10px; box-shadow: 0 4px 6px -1px rgba(5,150,105,0.25); display: flex; align-items: center; gap: 0.5rem;">
+            <span class="spinner hidden"></span>
+            <span>💾 Save Grease Stock</span>
+        </button>
+
     </div>
 </section>
 
@@ -3353,7 +3408,7 @@ header.navbar .navbar-collapse,
                             <select id="cp-mode" class="spa-input"></select>
                         </div>
                         <div class="form-group" style="margin-bottom:0;">
-                            <label class="cp-label">Transaction No.<span class="opt">(optional)</span></label>
+                            <label class="cp-label">Transaction No.<span id="cp-trans-no-indicator" class="req">*</span></label>
                             <div class="cp-icon-wrap">
                                 <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>
                                 <input type="text" id="cp-trans-no" class="spa-input" placeholder="e.g. QWE123RTY" style="text-transform:uppercase;">
@@ -4017,24 +4072,42 @@ header.navbar .navbar-collapse,
                   .new-inv-table-unified tbody tr.data-row:nth-child(even) {
                       background-color: #fcfdff;
                   }
-                  .new-inv-table-unified tbody tr.data-row:hover {
-                      background-color: #f0f7ff !important;
+                  .new-inv-table-unified tbody tr.data-row {
+                      transition: background-color 0.1s ease;
+                  }
+                  .new-inv-table-unified tbody tr.data-row:hover td {
+                      background-color: #dbeafe !important;
+                      box-shadow: inset 0 1px 0 #60a5fa, inset 0 -1px 0 #60a5fa;
+                  }
+                  .new-inv-table-unified tbody tr.data-row:hover td:first-child {
+                      box-shadow: inset 4px 0 0 #2563eb, inset 0 1px 0 #60a5fa, inset 0 -1px 0 #60a5fa;
+                      color: #1d4ed8;
+                  }
+                  .new-inv-table-unified tbody tr.data-row:hover td.th-product {
+                      color: #1e3a8a;
+                  }
+                  .new-inv-table-unified tbody tr.data-row:hover .cell-zero {
+                      color: #64748b;
+                  }
+                  .new-inv-table-unified tbody tr.data-row:hover .stock-split-mini {
+                      color: #1e40af;
                   }
                   .new-inv-table-unified tbody td {
-                      padding: 0.55rem 0.65rem;
-                      font-size: 0.83rem;
+                      padding: 0.62rem 0.7rem;
+                      font-size: 0.98rem;
                       vertical-align: middle;
                   }
                   .new-inv-table-unified td.th-no {
                       color: #94a3b8;
                       font-weight: 600;
                       text-align: center;
-                      font-size: 0.75rem;
-                      width: 42px;
+                      font-size: 0.84rem;
+                      width: 44px;
                   }
                   .new-inv-table-unified td.th-product {
                       font-weight: 700;
                       color: #0f172a;
+                      font-size: 0.9rem;
                       min-width: 190px;
                   }
 
@@ -4042,7 +4115,8 @@ header.navbar .navbar-collapse,
                   .new-inv-table-unified td.col-op-total {
                       background: rgba(239, 246, 255, 0.45);
                       border-right: 2px solid #dbeafe;
-                      font-weight: 700;
+                      font-weight: 800;
+                      font-size: 1.04rem;
                       text-align: center;
                   }
                   .new-inv-table-unified td.col-trans-last {
@@ -4052,7 +4126,7 @@ header.navbar .navbar-collapse,
                       background: rgba(236, 253, 245, 0.45);
                       font-weight: 800;
                       text-align: center;
-                      min-width: 135px;
+                      min-width: 145px;
                   }
 
                   /* Stock Balance Badges */
@@ -4060,46 +4134,49 @@ header.navbar .navbar-collapse,
                       color: #cbd5e1;
                       font-weight: 500;
                       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                      font-size: 0.95rem;
                   }
                   .cell-negative {
                       display: inline-block;
-                      padding: 2px 9px;
+                      padding: 3px 11px;
                       border-radius: 999px;
                       background: #fef2f2;
                       color: #dc2626;
                       border: 1px solid #fecaca;
                       font-weight: 800;
                       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-                      font-size: 0.82rem;
+                      font-size: 1rem;
                   }
                   .cell-sale {
                       display: inline-block;
-                      padding: 2px 8px;
+                      padding: 3px 10px;
                       border-radius: 6px;
                       background: #fef3c7;
                       color: #b45309;
                       font-weight: 800;
                       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                      font-size: 0.98rem;
                   }
                   .cell-purchase {
                       display: inline-block;
-                      padding: 2px 8px;
+                      padding: 3px 10px;
                       border-radius: 6px;
                       background: #dbeafe;
                       color: #1d4ed8;
                       font-weight: 800;
                       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                      font-size: 0.98rem;
                   }
                   .stock-pill {
                       display: inline-flex;
                       align-items: center;
                       justify-content: center;
-                      min-width: 44px;
-                      padding: 3px 10px;
+                      min-width: 52px;
+                      padding: 4px 12px;
                       border-radius: 999px;
                       font-weight: 800;
                       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-                      font-size: 0.84rem;
+                      font-size: 1.05rem;
                   }
                   .stock-pill.stock-healthy {
                       background: #ecfdf5;
@@ -4118,7 +4195,7 @@ header.navbar .navbar-collapse,
                   }
                   .stock-split-mini {
                       display: block;
-                      font-size: 0.67rem;
+                      font-size: 0.76rem;
                       color: #64748b;
                       font-weight: 600;
                       margin-top: 3px;
@@ -4134,13 +4211,316 @@ header.navbar .navbar-collapse,
 
                   .inventory-report-wrapper.compact-mode .new-inv-table-unified td,
                   .inventory-report-wrapper.compact-mode .new-inv-table-unified th {
-                      padding: 0.32rem 0.5rem !important;
-                      font-size: 0.78rem;
+                      padding: 0.34rem 0.52rem !important;
+                      font-size: 0.88rem;
+                  }
+                  .inventory-report-wrapper.compact-mode .stock-pill {
+                      font-size: 0.92rem;
+                      padding: 2px 9px;
                   }
                   .inventory-report-wrapper.compact-mode .stock-split-mini {
                       display: none;
                   }
+
+                  /* Mobile Inventory Card View (matches mobile mockup) */
+                  .inv-mobile-shell { display: none; }
+                  @media (max-width: 768px) {
+                      #tab-inventory-status > .inv-toolbar-card,
+                      #tab-inventory-status > .inv-metrics-bar,
+                      #tab-inventory-status > .inventory-report-wrapper {
+                          display: none !important;
+                      }
+                      #tab-inventory-status .inv-mobile-shell {
+                          display: block;
+                          margin: -6px -4px 12px;
+                          border-radius: 16px;
+                          overflow: hidden;
+                          box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+                          border: 1px solid #e2e8f0;
+                      }
+                      .inv-mob-header {
+                          background: #0b162a;
+                          padding: 18px 16px 16px;
+                          color: #ffffff;
+                      }
+                      .inv-mob-header-top {
+                          display: flex;
+                          justify-content: space-between;
+                          align-items: flex-start;
+                          gap: 12px;
+                      }
+                      .inv-mob-kicker {
+                          font-size: 0.78rem;
+                          color: #94a3b8;
+                          font-weight: 500;
+                          letter-spacing: 0.01em;
+                      }
+                      .inv-mob-title {
+                          font-size: 1.32rem;
+                          font-weight: 800;
+                          color: #ffffff;
+                          margin: 2px 0 0;
+                          line-height: 1.2;
+                      }
+                      .inv-mob-filter-btn {
+                          width: 40px;
+                          height: 40px;
+                          border-radius: 12px;
+                          background: #1e293b;
+                          border: 1px solid rgba(148, 163, 184, 0.2);
+                          color: #e2e8f0;
+                          display: inline-flex;
+                          align-items: center;
+                          justify-content: center;
+                          cursor: pointer;
+                          flex-shrink: 0;
+                      }
+                      .inv-mob-filter-btn.active {
+                          background: #2563eb;
+                          border-color: #3b82f6;
+                          color: #ffffff;
+                      }
+                      .inv-mob-search {
+                          width: 100%;
+                          margin-top: 14px;
+                          background: #ffffff;
+                          color: #0f172a;
+                          border: none;
+                          border-radius: 12px;
+                          padding: 0.72rem 1rem;
+                          font-size: 0.92rem;
+                          font-weight: 500;
+                          outline: none;
+                          box-sizing: border-box;
+                      }
+                      .inv-mob-search::placeholder {
+                          color: #64748b;
+                      }
+                      .inv-mob-drawer {
+                          display: none;
+                          background: #132038;
+                          padding: 12px 16px 14px;
+                          border-top: 1px solid rgba(148, 163, 184, 0.15);
+                      }
+                      .inv-mob-drawer.open {
+                          display: block;
+                      }
+                      .inv-mob-drawer-grid {
+                          display: grid;
+                          grid-template-columns: 1fr 1fr;
+                          gap: 8px;
+                      }
+                      .inv-mob-drawer label {
+                          display: block;
+                          font-size: 0.68rem;
+                          font-weight: 700;
+                          color: #94a3b8;
+                          text-transform: uppercase;
+                          margin-bottom: 4px;
+                      }
+                      .inv-mob-drawer input,
+                      .inv-mob-drawer select {
+                          width: 100%;
+                          background: #0b162a;
+                          color: #ffffff;
+                          border: 1px solid #334155;
+                          border-radius: 8px;
+                          padding: 7px 9px;
+                          font-size: 0.82rem;
+                          box-sizing: border-box;
+                      }
+                      .inv-mob-apply-btn {
+                          margin-top: 10px;
+                          width: 100%;
+                          background: #2563eb;
+                          color: #ffffff;
+                          border: none;
+                          border-radius: 9px;
+                          padding: 9px 12px;
+                          font-size: 0.85rem;
+                          font-weight: 700;
+                          cursor: pointer;
+                      }
+                      .inv-mob-body {
+                          background: #f1f5f9;
+                          padding: 14px 12px 18px;
+                      }
+                      .inv-mob-kpis {
+                          display: grid;
+                          grid-template-columns: repeat(3, 1fr);
+                          gap: 10px;
+                          margin-bottom: 14px;
+                      }
+                      .inv-mob-kpi {
+                          background: #ffffff;
+                          border: 1px solid #e2e8f0;
+                          border-radius: 12px;
+                          padding: 10px 12px;
+                          cursor: pointer;
+                          transition: box-shadow 0.15s, border-color 0.15s;
+                      }
+                      .inv-mob-kpi.active {
+                          border-color: #2563eb;
+                          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+                      }
+                      .inv-mob-kpi-label {
+                          font-size: 0.74rem;
+                          color: #64748b;
+                          font-weight: 600;
+                      }
+                      .inv-mob-kpi-val {
+                          font-size: 1.24rem;
+                          font-weight: 800;
+                          margin-top: 2px;
+                          line-height: 1.15;
+                          font-variant-numeric: tabular-nums;
+                      }
+                      .inv-mob-cats {
+                          display: flex;
+                          gap: 8px;
+                          overflow-x: auto;
+                          padding-bottom: 4px;
+                          margin-bottom: 14px;
+                          -webkit-overflow-scrolling: touch;
+                          scrollbar-width: none;
+                      }
+                      .inv-mob-cats::-webkit-scrollbar { display: none; }
+                      .inv-mob-cat-pill {
+                          background: #ffffff;
+                          color: #0f172a;
+                          border: 1px solid #e2e8f0;
+                          border-radius: 999px;
+                          padding: 7px 14px;
+                          font-size: 0.82rem;
+                          font-weight: 700;
+                          white-space: nowrap;
+                          cursor: pointer;
+                          flex-shrink: 0;
+                      }
+                      .inv-mob-cat-pill.active {
+                          background: #0b162a;
+                          color: #ffffff;
+                          border-color: #0b162a;
+                      }
+                      .inv-mob-list {
+                          display: flex;
+                          flex-direction: column;
+                          gap: 10px;
+                      }
+                      .inv-mob-card {
+                          background: #ffffff;
+                          border: 1px solid #e2e8f0;
+                          border-radius: 14px;
+                          padding: 14px 16px;
+                          box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+                          cursor: pointer;
+                      }
+                      .inv-mob-card-main {
+                          display: flex;
+                          justify-content: space-between;
+                          align-items: center;
+                          gap: 12px;
+                      }
+                      .inv-mob-card-name {
+                          font-size: 0.96rem;
+                          font-weight: 700;
+                          color: #0f172a;
+                          line-height: 1.25;
+                          word-break: break-word;
+                      }
+                      .inv-mob-card-split {
+                          font-size: 0.78rem;
+                          color: #64748b;
+                          font-weight: 500;
+                          margin-top: 3px;
+                      }
+                      .inv-mob-card-right {
+                          text-align: right;
+                          flex-shrink: 0;
+                      }
+                      .inv-mob-card-qty {
+                          font-size: 1.28rem;
+                          font-weight: 800;
+                          color: #0f172a;
+                          line-height: 1.1;
+                          font-variant-numeric: tabular-nums;
+                      }
+                      .inv-mob-badge {
+                          display: inline-block;
+                          margin-top: 4px;
+                          padding: 2px 10px;
+                          border-radius: 999px;
+                          font-size: 0.72rem;
+                          font-weight: 700;
+                      }
+                      .inv-mob-badge.in-stock { background: #dcfce7; color: #047857; }
+                      .inv-mob-badge.low { background: #fef3c7; color: #b45309; }
+                      .inv-mob-badge.out { background: #fee2e2; color: #dc2626; }
+                      .inv-mob-card-extra {
+                          display: none;
+                          margin-top: 10px;
+                          padding-top: 8px;
+                          border-top: 1px dashed #e2e8f0;
+                          font-size: 0.74rem;
+                          color: #475569;
+                          justify-content: space-between;
+                          flex-wrap: wrap;
+                          gap: 6px;
+                      }
+                      .inv-mob-card.expanded .inv-mob-card-extra {
+                          display: flex;
+                      }
+                  }
                   </style>
+
+                  <!-- Mobile Inventory Status Shell (visible <= 768px) -->
+                  <div class="inv-mobile-shell" id="spa-inv-mobile-shell">
+                      <div class="inv-mob-header">
+                          <div class="inv-mob-header-top">
+                              <div>
+                                  <div class="inv-mob-kicker">Stocks &amp; Inventory</div>
+                                  <div class="inv-mob-title">Inventory status</div>
+                              </div>
+                              <button type="button" class="inv-mob-filter-btn" id="spa-inv-mob-filter-btn" title="Date Filters">
+                                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+                              </button>
+                          </div>
+                          <input type="text" class="inv-mob-search" id="spa-inv-mob-search" placeholder="Search product or SKU">
+                      </div>
+                      <div class="inv-mob-drawer" id="spa-inv-mob-drawer">
+                          <div class="inv-mob-drawer-grid">
+                              <div>
+                                  <label>From Date</label>
+                                  <input type="date" id="spa-inv-mob-from">
+                              </div>
+                              <div>
+                                  <label>To Date</label>
+                                  <input type="date" id="spa-inv-mob-to">
+                              </div>
+                          </div>
+                          <button type="button" class="inv-mob-apply-btn" id="spa-inv-mob-apply">Apply &amp; Refresh</button>
+                      </div>
+                      <div class="inv-mob-body">
+                          <div class="inv-mob-kpis" id="spa-inv-mob-kpis">
+                              <div class="inv-mob-kpi active" data-mob-status="all">
+                                  <div class="inv-mob-kpi-label">Balance</div>
+                                  <div class="inv-mob-kpi-val" style="color: #059669;" id="spa-inv-mob-balance">0</div>
+                              </div>
+                              <div class="inv-mob-kpi" data-mob-status="low">
+                                  <div class="inv-mob-kpi-label">Low</div>
+                                  <div class="inv-mob-kpi-val" style="color: #b45309;" id="spa-inv-mob-low">0</div>
+                              </div>
+                              <div class="inv-mob-kpi" data-mob-status="out">
+                                  <div class="inv-mob-kpi-label">Out</div>
+                                  <div class="inv-mob-kpi-val" style="color: #dc2626;" id="spa-inv-mob-out">0</div>
+                              </div>
+                          </div>
+                          <div class="inv-mob-cats" id="spa-inv-mob-cats"></div>
+                          <div class="inv-mob-list" id="spa-inv-mob-list">
+                              <div style="text-align: center; color: #64748b; padding: 2rem; font-size: 0.88rem;">Loading inventory...</div>
+                          </div>
+                      </div>
+                  </div>
 
                   <!-- Header Toolbar Card -->
                   <div class="inv-toolbar-card">
@@ -4337,9 +4717,15 @@ header.navbar .navbar-collapse,
                   .new-inv-table th, .new-inv-table td { transition: all 0.2s; }
                   .new-inv-table .header-main th { background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; color: #334155; font-size: 0.75rem; text-transform: uppercase; font-weight: 700; text-align: center; padding: 0.75rem; }
                   .new-inv-table .row-group-header td { background-color: #172554; color: #fbbf24; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; padding: 0.5rem 1rem; }
-                  .new-inv-table tbody tr.data-row:hover { background-color: #f8fafc; }
-                  .new-inv-table tbody td { border-bottom: 1px solid #f1f5f9; padding: 0.5rem 1rem; }
-                  .new-inv-table .text-right { text-align: center; font-family: monospace; }
+                  .new-inv-table tbody tr.data-row:hover td {
+                      background-color: #dbeafe !important;
+                      box-shadow: inset 0 1px 0 #60a5fa, inset 0 -1px 0 #60a5fa;
+                  }
+                  .new-inv-table tbody tr.data-row:hover td:first-child {
+                      box-shadow: inset 4px 0 0 #2563eb, inset 0 1px 0 #60a5fa, inset 0 -1px 0 #60a5fa;
+                  }
+                  .new-inv-table tbody td { border-bottom: 1px solid #f1f5f9; padding: 0.55rem 0.9rem; }
+                  .new-inv-table .text-right { text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; }
                   .new-inv-table .negative-val { color: #dc2626; font-weight: 700; }
                   </style>
                   
@@ -5328,6 +5714,82 @@ header.navbar .navbar-collapse,
 </section>
 
 
+<!-- SHIFT MAIN CASH A/C MODULE -->
+<section id="tab-main-cash" class="tab-pane">
+    <div class="dash-card center-card" style="max-width: 1120px; width: 100%; margin: 0 auto;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 1rem;">
+            <div>
+                <h3 style="margin: 0; font-size: 1.2rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                    <span>💵 Shift Main Cash A/C</span>
+                    <span id="mc-account-badge" style="font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;">Loading...</span>
+                </h3>
+                <div id="mc-subtitle" style="font-size: 0.82rem; color: #64748b; margin-top: 4px;">Live station cash ledger for tracking shift cash inflows and bank transfers.</div>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+                <input type="date" id="mc-from-date" class="spa-input" style="height: 36px; padding: 0 0.6rem; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+                <span style="font-size: 0.8rem; color: #64748b; font-weight: 600;">to</span>
+                <input type="date" id="mc-to-date" class="spa-input" style="height: 36px; padding: 0 0.6rem; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+                <button type="button" id="btn-mc-filter" class="btn-primary" style="height: 36px; padding: 0 14px; font-size: 0.82rem; border-radius: 6px;">Filter</button>
+                <button type="button" id="btn-mc-new-transfer" style="height: 36px; padding: 0 14px; font-size: 0.82rem; font-weight: 700; border-radius: 6px; border: 1px solid #047857; background: #ecfdf5; color: #047857; cursor: pointer;">+ New Cash Transfer</button>
+            </div>
+        </div>
+
+        <!-- Quick Presets & Search -->
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+            <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="mc-preset-btn" data-days="7" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-weight: 600; cursor: pointer;">Last 7 Days</button>
+                <button type="button" class="mc-preset-btn active" data-days="14" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #c7d2fe; background: #e0e7ff; color: #3730a3; font-weight: 700; cursor: pointer;">Last 14 Days</button>
+                <button type="button" class="mc-preset-btn" data-days="month" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-weight: 600; cursor: pointer;">This Month</button>
+                <button type="button" class="mc-preset-btn" data-days="all" style="font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-weight: 600; cursor: pointer;">All Time</button>
+            </div>
+            <input type="text" id="mc-search-input" class="spa-input" placeholder="🔍 Filter by voucher or description..." style="height: 34px; width: 260px; max-width: 100%; padding: 0 0.75rem; font-size: 0.82rem; border: 1px solid #cbd5e1; border-radius: 6px;">
+        </div>
+
+        <!-- KPI Summary Strip -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
+            <div style="background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 10px; padding: 0.9rem 1rem;">
+                <div style="font-size: 0.72rem; color: #3730a3; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Current Live Balance</div>
+                <div id="mc-kpi-current" style="font-size: 1.35rem; font-weight: 800; color: #312e81; font-family: monospace; margin-top: 0.25rem;">KES 0.00</div>
+                <div style="font-size: 0.72rem; color: #6366f1; margin-top: 0.15rem;">Cash on hand in station A/C</div>
+            </div>
+            <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 0.9rem 1rem;">
+                <div style="font-size: 0.72rem; color: #475569; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Opening Balance (B/F)</div>
+                <div id="mc-kpi-opening" style="font-size: 1.35rem; font-weight: 800; color: #1e293b; font-family: monospace; margin-top: 0.25rem;">KES 0.00</div>
+                <div style="font-size: 0.72rem; color: #64748b; margin-top: 0.15rem;">Before selected period</div>
+            </div>
+            <div style="background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 10px; padding: 0.9rem 1rem;">
+                <div style="font-size: 0.72rem; color: #166534; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Cash In (Period)</div>
+                <div id="mc-kpi-in" style="font-size: 1.35rem; font-weight: 800; color: #15803d; font-family: monospace; margin-top: 0.25rem;">KES 0.00</div>
+                <div style="font-size: 0.72rem; color: #16a34a; margin-top: 0.15rem;">Shift cash &amp; inflows</div>
+            </div>
+            <div style="background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 10px; padding: 0.9rem 1rem;">
+                <div style="font-size: 0.72rem; color: #991b1b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Cash Out / Banked (Period)</div>
+                <div id="mc-kpi-out" style="font-size: 1.35rem; font-weight: 800; color: #dc2626; font-family: monospace; margin-top: 0.25rem;">KES 0.00</div>
+                <div style="font-size: 0.72rem; color: #ef4444; margin-top: 0.15rem;">Transfers, deposits &amp; outflows</div>
+            </div>
+        </div>
+
+        <!-- Ledger Table -->
+        <div class="table-responsive" style="border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden;">
+            <table class="dash-table" style="width: 100%; margin: 0;">
+                <thead>
+                    <tr>
+                        <th style="width: 110px;">Date</th>
+                        <th style="width: 165px;">Voucher</th>
+                        <th>Description / Remarks</th>
+                        <th style="text-align: right; width: 130px;">Cash In (Dr)</th>
+                        <th style="text-align: right; width: 130px;">Cash Out (Cr)</th>
+                        <th style="text-align: right; width: 145px;">Running Balance</th>
+                    </tr>
+                </thead>
+                <tbody id="mc-ledger-tbody">
+                    <tr><td colspan="6" style="text-align: center; padding: 2rem; color: #94a3b8;">Select Shift Main Cash A/C to load ledger...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
 <!-- CASH TRANSFERS -->
 <section id="tab-cash-transfers" class="tab-pane">
     <div class="segmented-control-wrapper">
@@ -5429,20 +5891,74 @@ header.navbar .navbar-collapse,
             <!-- STAFF SHORTAGE PAYMENT SCREEN              -->
             <!-- ========================================== -->
             <section id="tab-shortage-payment" class="tab-pane">
-                <div class="header-banner" style="background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); padding: 24px; border-radius: 12px; margin-bottom: 24px; color: white;">
+                <style>
+                    #tab-shortage-payment .sp-seg-wrap {
+                        display: flex;
+                        justify-content: center;
+                        margin-bottom: 1.25rem;
+                    }
+                    #tab-shortage-payment .sp-seg-control {
+                        display: inline-flex;
+                        background: #e2e8f0;
+                        padding: 4px;
+                        border-radius: 12px;
+                        gap: 4px;
+                        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+                    }
+                    #tab-shortage-payment .sp-seg-btn {
+                        border: none;
+                        background: transparent;
+                        color: #475569;
+                        font-weight: 700;
+                        font-size: 0.86rem;
+                        padding: 0.55rem 1.25rem;
+                        border-radius: 9px;
+                        cursor: pointer;
+                        transition: all 0.15s ease;
+                        display: inline-flex;
+                        align-items: center;
+                        gap: 6px;
+                    }
+                    #tab-shortage-payment .sp-seg-btn:hover {
+                        color: #0f172a;
+                    }
+                    #tab-shortage-payment .sp-seg-btn.active {
+                        background: #ffffff;
+                        color: #1e3a8a;
+                        box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+                    }
+                    #tab-shortage-payment .sp-view-pane {
+                        display: none;
+                    }
+                    #tab-shortage-payment .sp-view-pane.active {
+                        display: block;
+                    }
+                    #tab-shortage-payment .sp-history-table tbody tr {
+                        transition: background-color 0.1s ease;
+                    }
+                    #tab-shortage-payment .sp-history-table tbody tr:hover td {
+                        background-color: #eff6ff !important;
+                        box-shadow: inset 0 1px 0 #93c5fd, inset 0 -1px 0 #93c5fd;
+                    }
+                    #tab-shortage-payment .sp-history-table tbody tr:hover td:first-child {
+                        box-shadow: inset 4px 0 0 #2563eb, inset 0 1px 0 #93c5fd, inset 0 -1px 0 #93c5fd;
+                    }
+                </style>
+
+                <div class="header-banner" style="background: linear-gradient(135deg, #1e3a8a 0%, #1e40af 100%); padding: 20px 24px; border-radius: 12px; margin-bottom: 18px; color: white;">
                     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="banner-title">
-                            <h2 style="font-size: 1.5rem; font-weight: 700; margin: 0; color: white; display: flex; align-items: center; gap: 8px;">
+                            <h2 style="font-size: 1.45rem; font-weight: 800; margin: 0; color: white; display: flex; align-items: center; gap: 8px;">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-6 h-6"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                                 Staff Shortage Payments
                             </h2>
-                            <p style="margin: 4px 0 0; opacity: 0.9; font-size: 0.88rem;">Record employee shortage recoveries, cash/bank payments, and back-dated settlements</p>
+                            <p style="margin: 4px 0 0; opacity: 0.9; font-size: 0.86rem;">Review shortage payment history and record employee shortage recoveries</p>
                         </div>
                         <!-- Top Nav Pills -->
                         <div class="flex items-center gap-2 bg-blue-900/60 p-1.5 rounded-lg border border-blue-400/30 text-xs">
                             <button type="button" class="px-3 py-1.5 rounded-md font-bold bg-white text-blue-900 shadow-sm flex items-center gap-1.5 cursor-default">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                                Record Payment
+                                Shortage Payments
                             </button>
                             <button type="button" onclick="window.switch_to_shortage_transfer()" class="px-3 py-1.5 rounded-md font-medium text-blue-100 hover:text-white hover:bg-blue-800/60 transition-colors flex items-center gap-1.5">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
@@ -5456,175 +5972,199 @@ header.navbar .navbar-collapse,
                     </div>
                 </div>
 
+                <!-- Segmented View Toggle: Historical View vs Record Payment -->
+                <div class="sp-seg-wrap">
+                    <div class="sp-seg-control" id="shortage-pay-seg-control">
+                        <button type="button" class="sp-seg-btn active" data-sp-view="history" onclick="window.show_shortage_pay_history()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            Historical View
+                        </button>
+                        <button type="button" class="sp-seg-btn" data-sp-view="form" onclick="window.show_shortage_pay_form()">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            + Record Shortage Payment
+                        </button>
+                    </div>
+                </div>
+
                 <div class="content-body">
-                    <!-- Payment Form Card -->
-                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-6">
-                        <div class="bg-blue-50/80 px-6 py-4 border-b border-blue-100 flex flex-wrap justify-between items-center gap-2">
-                            <div>
-                                <h3 class="text-blue-900 font-bold text-lg m-0 flex items-center gap-2">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-blue-700"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                                    Record Shortage Payment
-                                </h3>
-                                <p class="text-xs text-blue-700/80 m-0 mt-0.5">Enter details of money received from staff to reduce their shortage liability</p>
-                            </div>
-                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
-                                📅 Supports Back-Dating
-                            </span>
-                        </div>
-
-                        <div class="p-6">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                <!-- Date Field (Allows backdating) -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Payment Date <span class="text-blue-600 font-normal lowercase">(backdate support, e.g. 3rd Oct)</span> <span class="text-red-500">*</span>
-                                    </label>
-                                    <input type="date" id="shortage-pay-date" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm font-medium">
-                                </div>
-
-                                <!-- Staff Member -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Staff Member <span class="text-red-500">*</span>
-                                    </label>
-                                    <select id="shortage-pay-employee" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm"></select>
-                                    
-                                    <!-- Dynamic Balance Banner -->
-                                    <div id="shortage-pay-emp-balance-box" class="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs flex items-center justify-between mt-2 hidden">
-                                        <span class="text-gray-700">Outstanding Shortage: <strong id="shortage-pay-emp-balance" class="text-red-600 font-bold ml-1">KES 0.00</strong></span>
-                                        <button type="button" id="btn-pay-full-shortage" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium text-[11px] transition-colors shadow-sm">
-                                            Pay Full Shortage
-                                        </button>
+                    <!-- VIEW 1: Payment History Table Card (Default) -->
+                    <div id="shortage-pay-history-view" class="sp-view-pane active">
+                        <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                            <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <h3 class="text-gray-900 font-bold text-lg m-0 flex items-center gap-2">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-blue-600"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                                        Shortage Payments History
+                                    </h3>
+                                    <div id="shortage-pay-history-subtitle" style="font-size: 0.84rem; color: #64748b; margin-top: 2px;">
+                                        Historical records of all shortage payments and settlements
                                     </div>
                                 </div>
-
-                                <!-- Payment Mode -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Payment Mode <span class="text-red-500">*</span>
-                                    </label>
-                                    <select id="shortage-pay-mode" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm">
-                                        <option value="Cash">Cash</option>
-                                        <option value="M-Pesa">M-Pesa</option>
-                                        <option value="Bank Transfer">Bank Transfer</option>
-                                        <option value="Salary Deduction">Salary Deduction</option>
-                                    </select>
-                                </div>
-
-                                <!-- Amount -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Amount Received (KES) <span class="text-red-500">*</span>
-                                    </label>
-                                    <div class="relative">
-                                        <span class="absolute left-3.5 top-2 text-gray-500 font-bold text-sm">KES</span>
-                                        <input type="number" step="0.01" id="shortage-pay-amount" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 pl-14 pr-3 py-2 border text-sm font-bold text-gray-900" placeholder="0.00">
-                                    </div>
-                                </div>
-
-                                <!-- Reference No -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Reference No (M-Pesa / Bank Slip / Cheque)
-                                    </label>
-                                    <input type="text" id="shortage-pay-reference" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm" placeholder="e.g. QK8912KL / Receipt No (Optional)">
-                                </div>
-
-                                <!-- Cash Account -->
-                                <div class="form-group">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Deposit Account <span class="text-gray-400 font-normal lowercase">(Optional)</span>
-                                    </label>
-                                    <select id="shortage-pay-cash-account" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm">
-                                        <option value="">Default Cash Account</option>
-                                    </select>
-                                </div>
-
-                                <!-- Remarks -->
-                                <div class="form-group md:col-span-2">
-                                    <label class="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                                        Remarks / Notes
-                                    </label>
-                                    <input type="text" id="shortage-pay-remarks" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-2 border text-sm" placeholder="Optional notes, reason, receipt details...">
+                                
+                                <!-- KPI Summary Badges + Quick Action -->
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span id="kpi-pay-total-count" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-800 border border-gray-200">
+                                        0 Records
+                                    </span>
+                                    <span id="kpi-pay-total-amount" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                                        Payments: Sh 0.00
+                                    </span>
+                                    <button type="button" onclick="window.show_shortage_pay_form()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors">
+                                        + New Payment
+                                    </button>
                                 </div>
                             </div>
 
-                            <div class="mt-6 pt-4 border-t border-gray-100 flex justify-end">
-                                <button id="btn-submit-shortage-pay" class="w-full sm:w-auto px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm" onclick="window.submit_shortage_payment()">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                                    Submit Shortage Payment
-                                </button>
+                            <!-- Filter Controls Bar -->
+                            <div class="px-6 py-3 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex flex-wrap items-center gap-3">
+                                    <div class="flex items-center gap-1.5 text-xs text-gray-600">
+                                        <label class="font-semibold text-gray-700">Staff:</label>
+                                        <select id="shortage-pay-filter-staff" class="border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2.5 py-1.5 text-xs border" onchange="window.load_shortage_pay_history()">
+                                            <option value="">All Staff</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex items-center gap-1.5 text-xs text-gray-600">
+                                        <label class="font-semibold text-gray-700">Dates:</label>
+                                        <input type="date" id="shortage-pay-filter-start" class="border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2.5 py-1.5 text-xs border">
+                                        <span class="text-gray-400">to</span>
+                                        <input type="date" id="shortage-pay-filter-end" class="border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2.5 py-1.5 text-xs border">
+                                        <button class="text-white bg-blue-600 hover:bg-blue-700 font-semibold text-xs transition-colors px-3 py-1.5 rounded-lg shadow-sm" onclick="window.load_shortage_pay_history()">Filter</button>
+                                        <button class="text-gray-600 bg-gray-100 hover:bg-gray-200 font-semibold text-xs transition-colors px-2.5 py-1.5 rounded-lg border border-gray-200" onclick="window.reset_shortage_pay_filters()">Reset</button>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2">
+                                    <input type="text" id="shortage-pay-filter-search" placeholder="Search staff, ref, ID..." class="border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-1.5 text-xs border w-48 md:w-60" oninput="window.filter_shortage_pay_table()">
+                                </div>
+                            </div>
+
+                            <!-- Table -->
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse sp-history-table">
+                                    <thead>
+                                        <tr class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-gray-200 font-bold">
+                                            <th class="px-4 py-3">Date</th>
+                                            <th class="px-4 py-3">Ref ID</th>
+                                            <th class="px-4 py-3">Staff Member</th>
+                                            <th class="px-4 py-3">Payment Mode / Ref</th>
+                                            <th class="px-4 py-3">Remarks</th>
+                                            <th class="px-4 py-3 text-right">Amount (KES)</th>
+                                            <th class="px-4 py-3 text-center" style="width: 140px;">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="shortage-pay-table-body" class="text-sm divide-y divide-gray-100">
+                                        <!-- Populated by JS -->
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Payment History Table Card -->
-                    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                        <div class="px-6 py-4 border-b border-gray-200 bg-gray-50 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                            <div>
-                                <h3 class="text-gray-900 font-bold text-lg m-0 flex items-center gap-2">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-blue-600"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                    Shortage Payments History
-                                </h3>
-                                <div id="shortage-pay-history-subtitle" style="font-size: 0.85rem; color: #64748b; margin-top: 2px;">
-                                    Historical records of all shortage payments and settlements
+                    <!-- VIEW 2: Record Shortage Payment Form Card -->
+                    <div id="shortage-pay-form-view" class="sp-view-pane">
+                        <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden max-w-4xl mx-auto">
+                            <div class="bg-blue-50/80 px-6 py-4 border-b border-blue-100 flex flex-wrap justify-between items-center gap-2">
+                                <div>
+                                    <h3 class="text-blue-900 font-bold text-lg m-0 flex items-center gap-2">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5 text-blue-700"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                                        Record Shortage Payment
+                                    </h3>
+                                    <p class="text-xs text-blue-700/80 m-0 mt-0.5">Enter details of money received from staff to reduce their shortage liability</p>
                                 </div>
-                            </div>
-                            
-                            <!-- KPI Summary Badges -->
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span id="kpi-pay-total-count" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-gray-100 text-gray-800 border border-gray-200">
-                                    0 Records
-                                </span>
-                                <span id="kpi-pay-total-amount" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
-                                    Payments: Sh 0.00
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
+                                    📅 Supports Back-Dating
                                 </span>
                             </div>
-                        </div>
 
-                        <!-- Filter Controls Bar -->
-                        <div class="px-6 py-3 bg-white border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
-                            <div class="flex flex-wrap items-center gap-3">
-                                <div class="flex items-center gap-1.5 text-xs text-gray-600">
-                                    <label class="font-medium text-gray-700">Staff:</label>
-                                    <select id="shortage-pay-filter-staff" class="border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2 py-1 text-xs border" onchange="window.load_shortage_pay_history()">
-                                        <option value="">All Staff</option>
-                                    </select>
+                            <div class="p-6">
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <!-- Date Field (Allows backdating) -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Payment Date <span class="text-blue-600 font-normal lowercase">(backdate support, e.g. 3rd Oct)</span> <span class="text-red-500">*</span>
+                                        </label>
+                                        <input type="date" id="shortage-pay-date" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm font-medium">
+                                    </div>
+
+                                    <!-- Staff Member -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Staff Member <span class="text-red-500">*</span>
+                                        </label>
+                                        <select id="shortage-pay-employee" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm"></select>
+                                        
+                                        <!-- Dynamic Balance Banner -->
+                                        <div id="shortage-pay-emp-balance-box" class="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs flex items-center justify-between mt-2 hidden">
+                                            <span class="text-gray-700">Outstanding Shortage: <strong id="shortage-pay-emp-balance" class="text-red-600 font-bold ml-1">KES 0.00</strong></span>
+                                            <button type="button" id="btn-pay-full-shortage" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-semibold text-[11px] transition-colors shadow-sm">
+                                                Pay Full Shortage
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Payment Mode -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Payment Mode <span class="text-red-500">*</span>
+                                        </label>
+                                        <select id="shortage-pay-mode" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm">
+                                            <option value="Cash">Cash</option>
+                                            <option value="M-Pesa">M-Pesa</option>
+                                            <option value="Bank Transfer">Bank Transfer</option>
+                                            <option value="Salary Deduction">Salary Deduction</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Amount -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Amount Received (KES) <span class="text-red-500">*</span>
+                                        </label>
+                                        <div class="relative">
+                                            <span class="absolute left-3.5 top-2.5 text-gray-500 font-bold text-sm">KES</span>
+                                            <input type="number" step="0.01" id="shortage-pay-amount" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 pl-14 pr-3.5 py-2.5 border text-base font-bold text-gray-900" placeholder="0.00">
+                                        </div>
+                                    </div>
+
+                                    <!-- Reference No -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Reference No (M-Pesa / Bank Slip / Cheque)
+                                        </label>
+                                        <input type="text" id="shortage-pay-reference" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm" placeholder="e.g. QK8912KL / Receipt No (Optional)">
+                                    </div>
+
+                                    <!-- Cash Account -->
+                                    <div class="form-group">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Deposit Account <span class="text-gray-400 font-normal lowercase">(Optional)</span>
+                                        </label>
+                                        <select id="shortage-pay-cash-account" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm">
+                                            <option value="">Default Cash Account</option>
+                                        </select>
+                                    </div>
+
+                                    <!-- Remarks -->
+                                    <div class="form-group md:col-span-2">
+                                        <label class="block text-xs font-bold text-gray-700 uppercase mb-1.5">
+                                            Remarks / Notes
+                                        </label>
+                                        <input type="text" id="shortage-pay-remarks" class="w-full border-gray-300 rounded-lg shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3.5 py-2.5 border text-sm" placeholder="Optional notes, reason, receipt details...">
+                                    </div>
                                 </div>
 
-                                <div class="flex items-center gap-1.5 text-xs text-gray-600">
-                                    <label class="font-medium text-gray-700">Dates:</label>
-                                    <input type="date" id="shortage-pay-filter-start" class="border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2 py-1 text-xs border">
-                                    <span class="text-gray-400">to</span>
-                                    <input type="date" id="shortage-pay-filter-end" class="border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 px-2 py-1 text-xs border">
-                                    <button class="text-white bg-blue-600 hover:bg-blue-700 font-medium text-xs transition-colors px-3 py-1 rounded shadow-sm" onclick="window.load_shortage_pay_history()">Filter</button>
-                                    <button class="text-gray-600 bg-gray-100 hover:bg-gray-200 font-medium text-xs transition-colors px-2.5 py-1 rounded border border-gray-200" onclick="window.reset_shortage_pay_filters()">Reset</button>
+                                <div class="mt-6 pt-4 border-t border-gray-100 flex items-center justify-between gap-3">
+                                    <button type="button" onclick="window.show_shortage_pay_history()" class="px-4 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-sm rounded-lg border border-gray-200 transition-colors">
+                                        &larr; Back to History
+                                    </button>
+                                    <button id="btn-submit-shortage-pay" class="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 shadow-sm" onclick="window.submit_shortage_payment()">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-5 h-5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                        Submit Shortage Payment
+                                    </button>
                                 </div>
                             </div>
-
-                            <div class="flex items-center gap-2">
-                                <input type="text" id="shortage-pay-filter-search" placeholder="Search staff, ref, ID..." class="border-gray-300 rounded-md shadow-sm focus:border-blue-500 focus:ring-blue-500 px-3 py-1 text-xs border w-48 md:w-56" oninput="window.filter_shortage_pay_table()">
-                            </div>
-                        </div>
-
-                        <!-- Table -->
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse">
-                                <thead>
-                                    <tr class="bg-gray-50 text-gray-700 text-xs uppercase tracking-wider border-b border-gray-200 font-semibold">
-                                        <th class="px-4 py-3">Date</th>
-                                        <th class="px-4 py-3">Ref ID</th>
-                                        <th class="px-4 py-3">Staff Member</th>
-                                        <th class="px-4 py-3">Payment Mode / Ref</th>
-                                        <th class="px-4 py-3">Remarks</th>
-                                        <th class="px-4 py-3 text-right">Amount (KES)</th>
-                                        <th class="px-4 py-3 text-center" style="width: 100px;">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="shortage-pay-table-body" class="text-sm divide-y divide-gray-100">
-                                    <!-- Populated by JS -->
-                                </tbody>
-                            </table>
                         </div>
                     </div>
                 </div>
@@ -5965,56 +6505,16 @@ header.navbar .navbar-collapse,
                         </div>
                     </div>
 
-                    <!-- KPI Metric Summary Cards (5 Cards) -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
-                        <!-- Total Opening Balance B/F -->
-                        <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 0.85rem 1rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <div style="font-size: 0.72rem; color: #475569; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Opening Balance (B/F)</div>
-                                <span style="font-size: 0.9rem;">⏮️</span>
-                            </div>
-                            <div style="font-size: 1.35rem; font-weight: 800; color: #1e293b; font-family: monospace; margin-top: 0.25rem;" id="sr-kpi-opening">KES 0.00</div>
-                            <div style="font-size: 0.72rem; color: #64748b; margin-top: 0.15rem;">Unsettled prior balances</div>
-                        </div>
-
-                        <!-- Total Period Shorts -->
-                        <div style="background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 10px; padding: 0.85rem 1rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <div style="font-size: 0.72rem; color: #991b1b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Period Shorts Incurred</div>
-                                <span style="font-size: 0.9rem;">📉</span>
-                            </div>
-                            <div style="font-size: 1.35rem; font-weight: 800; color: #dc2626; font-family: monospace; margin-top: 0.25rem;" id="sr-kpi-shorts">KES 0.00</div>
-                            <div style="font-size: 0.72rem; color: #ef4444; margin-top: 0.15rem;">New shortages in period</div>
-                        </div>
-
-                        <!-- Total Recovered / Paid -->
-                        <div style="background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 10px; padding: 0.85rem 1rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <div style="font-size: 0.72rem; color: #166534; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Period Recoveries / Paid</div>
-                                <span style="font-size: 0.9rem;">💳</span>
-                            </div>
-                            <div style="font-size: 1.35rem; font-weight: 800; color: #16a34a; font-family: monospace; margin-top: 0.25rem;" id="sr-kpi-paid">KES 0.00</div>
-                            <div style="font-size: 0.72rem; color: #22c55e; margin-top: 0.15rem;">Cleared / settled payments</div>
-                        </div>
-
+                    <!-- KPI Metric Summary Card (Closing Balance Only) -->
+                    <div style="display: flex; margin-bottom: 1.25rem;">
                         <!-- Total Closing Balance -->
-                        <div style="background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 10px; padding: 0.85rem 1rem;">
+                        <div style="background: #eef2ff; border: 1.5px solid #c7d2fe; border-radius: 10px; padding: 0.85rem 1.25rem; min-width: 260px; max-width: 340px;">
                             <div style="display: flex; justify-content: space-between; align-items: center;">
                                 <div style="font-size: 0.72rem; color: #3730a3; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Closing Balance (C/F)</div>
                                 <span style="font-size: 0.9rem;">🏁</span>
                             </div>
                             <div style="font-size: 1.35rem; font-weight: 800; color: #4338ca; font-family: monospace; margin-top: 0.25rem;" id="sr-kpi-closing">KES 0.00</div>
                             <div style="font-size: 0.72rem; color: #6366f1; margin-top: 0.15rem;">Net active staff liability</div>
-                        </div>
-
-                        <!-- Active Debtors Count -->
-                        <div style="background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 10px; padding: 0.85rem 1rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center;">
-                                <div style="font-size: 0.72rem; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em;">Staff with Shortages</div>
-                                <span style="font-size: 0.9rem;">👥</span>
-                            </div>
-                            <div style="font-size: 1.35rem; font-weight: 800; color: #b45309; font-family: monospace; margin-top: 0.25rem;" id="sr-kpi-count">0 / 0 Staff</div>
-                            <div style="font-size: 0.72rem; color: #d97706; margin-top: 0.15rem;">Active debtor attendants</div>
                         </div>
                     </div>
 
@@ -6310,6 +6810,206 @@ header.navbar .navbar-collapse,
           </div>
       </div>
   </section>
+
+            <!-- FUEL DELIVERY ANALYSIS MODULE -->
+            <section id="tab-fuel-delivery" class="tab-pane">
+                <style>
+                    #tab-fuel-delivery .fda-seg-wrap { display: flex; justify-content: center; margin-bottom: 1.25rem; }
+                    #tab-fuel-delivery .fda-seg-control { display: inline-flex; background: #e2e8f0; padding: 4px; border-radius: 12px; gap: 4px; }
+                    #tab-fuel-delivery .fda-seg-btn { border: none; background: transparent; color: #475569; font-weight: 700; font-size: 0.86rem; padding: 0.55rem 1.25rem; border-radius: 9px; cursor: pointer; transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px; }
+                    #tab-fuel-delivery .fda-seg-btn.active { background: #ffffff; color: #0f172a; box-shadow: 0 2px 6px rgba(15,23,42,0.1); }
+                    #tab-fuel-delivery .fda-view-pane { display: none; }
+                    #tab-fuel-delivery .fda-view-pane.active { display: block; }
+                    #tab-fuel-delivery .fda-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 1rem; }
+                    #tab-fuel-delivery .fda-kpi-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,0.03); }
+                    #tab-fuel-delivery .fda-kpi-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: #64748b; letter-spacing: 0.04em; }
+                    #tab-fuel-delivery .fda-kpi-val { font-size: 1.35rem; font-weight: 800; color: #0f172a; margin-top: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+                    #tab-fuel-delivery .fda-table tbody tr:hover td { background-color: #eff6ff !important; box-shadow: inset 0 1px 0 #93c5fd, inset 0 -1px 0 #93c5fd; }
+                    #tab-fuel-delivery .fda-table tbody tr:hover td:first-child { box-shadow: inset 4px 0 0 #2563eb, inset 0 1px 0 #93c5fd, inset 0 -1px 0 #93c5fd; }
+                    #tab-fuel-delivery .fda-tank-card { background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 16px; margin-bottom: 14px; transition: border-color 0.15s; }
+                    #tab-fuel-delivery .fda-tank-card.selected { border-color: #2563eb; box-shadow: 0 2px 8px rgba(37,99,235,0.08); }
+                    #tab-fuel-delivery .fda-tank-card.inactive-tank { opacity: 0.6; background: #f8fafc; }
+                    #tab-fuel-delivery .fda-status-pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; white-space: nowrap; }
+                    #tab-fuel-delivery .fda-st-normal { background: #dcfce7; color: #047857; }
+                    #tab-fuel-delivery .fda-st-watch { background: #fef3c7; color: #b45309; }
+                    #tab-fuel-delivery .fda-st-alert { background: #fee2e2; color: #dc2626; }
+                    #tab-fuel-delivery .fda-st-over { background: #dbeafe; color: #1d4ed8; }
+                </style>
+
+                <!-- Header Banner -->
+                <div style="background: linear-gradient(135deg, #0b162a 0%, #1e3a8a 100%); padding: 20px 24px; border-radius: 12px; margin-bottom: 18px; color: #ffffff; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;">
+                    <div>
+                        <h2 style="margin: 0; font-size: 1.4rem; font-weight: 800; color: #ffffff; display: flex; align-items: center; gap: 8px;">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2.2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><path d="M9 14l2 2 4-4"/></svg>
+                            Fuel Delivery Analysis
+                        </h2>
+                        <p style="margin: 4px 0 0; font-size: 0.85rem; color: #cbd5e1;">Record before &amp; after tank dips and pump meter readings during tanker offloads, analyze variances, and email reports to Directors</p>
+                    </div>
+                    <div id="fda-station-pill" style="background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.22); padding: 6px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;">
+                        Station: --
+                    </div>
+                </div>
+
+                <!-- Segmented Toggle -->
+                <div class="fda-seg-wrap">
+                    <div class="fda-seg-control" id="fda-seg-control">
+                        <button type="button" class="fda-seg-btn active" data-fda-view="history">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            Delivery History
+                        </button>
+                        <button type="button" class="fda-seg-btn" data-fda-view="form">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                            + New Delivery Analysis
+                        </button>
+                    </div>
+                </div>
+
+                <!-- VIEW 1: HISTORICAL VIEW -->
+                <div id="fda-history-view" class="fda-view-pane active">
+                    <div class="fda-kpi-grid">
+                        <div class="fda-kpi-card">
+                            <div class="fda-kpi-label">Deliveries Logged</div>
+                            <div class="fda-kpi-val" id="fda-kpi-count">0</div>
+                        </div>
+                        <div class="fda-kpi-card">
+                            <div class="fda-kpi-label">Total Ordered (L)</div>
+                            <div class="fda-kpi-val" id="fda-kpi-ordered">0.00</div>
+                        </div>
+                        <div class="fda-kpi-card">
+                            <div class="fda-kpi-label">Actual Received (L)</div>
+                            <div class="fda-kpi-val" style="color: #1d4ed8;" id="fda-kpi-received">0.00</div>
+                        </div>
+                        <div class="fda-kpi-card">
+                            <div class="fda-kpi-label">Net Variance (L)</div>
+                            <div class="fda-kpi-val" id="fda-kpi-variance">0.00</div>
+                        </div>
+                    </div>
+
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); overflow: hidden;">
+                        <div style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; background: #f8fafc; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;">
+                            <div style="font-weight: 800; color: #0f172a; font-size: 1rem;">Fuel Delivery Variance Log</div>
+                            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+                                <input type="date" id="fda-filter-from" style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 10px; font-size: 0.8rem;">
+                                <span style="color: #94a3b8; font-size: 0.8rem;">to</span>
+                                <input type="date" id="fda-filter-to" style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 10px; font-size: 0.8rem;">
+                                <button type="button" id="btn-fda-refresh" style="background: #1e40af; color: #fff; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">Refresh</button>
+                                <button type="button" id="btn-fda-new-quick" style="background: #059669; color: #fff; border: none; border-radius: 8px; padding: 6px 14px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">+ New Analysis</button>
+                            </div>
+                        </div>
+                        <div style="overflow-x: auto;">
+                            <table class="w-full text-left border-collapse fda-table" style="width: 100%; border-collapse: collapse;">
+                                <thead>
+                                    <tr style="background: #f1f5f9; color: #475569; font-size: 0.74rem; text-transform: uppercase; border-bottom: 1px solid #e2e8f0;">
+                                        <th style="padding: 11px 12px;">Date</th>
+                                        <th style="padding: 11px 12px;">Ref / Waybill</th>
+                                        <th style="padding: 11px 12px;">Supplier / Tanker</th>
+                                        <th style="padding: 11px 12px;">Products</th>
+                                        <th style="padding: 11px 12px; text-align: right;">Ordered (L)</th>
+                                        <th style="padding: 11px 12px; text-align: right;">Received (L)</th>
+                                        <th style="padding: 11px 12px; text-align: right;">Variance</th>
+                                        <th style="padding: 11px 12px; text-align: center;">Status</th>
+                                        <th style="padding: 11px 12px; text-align: center;">Email</th>
+                                        <th style="padding: 11px 12px; text-align: center;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fda-history-tbody" style="font-size: 0.86rem;">
+                                    <tr><td colspan="10" style="text-align: center; padding: 2rem; color: #64748b;">Loading delivery analyses...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW 2: NEW DELIVERY ANALYSIS FORM -->
+                <div id="fda-form-view" class="fda-view-pane">
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(15,23,42,0.04);">
+                        <div style="font-weight: 800; color: #0f172a; font-size: 1rem; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                            1. Delivery &amp; Tanker Details
+                        </div>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px;">
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Delivery Date *</label>
+                                <input type="date" id="fda-date" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Offload Start Time</label>
+                                <input type="time" id="fda-start-time" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Offload End Time</label>
+                                <input type="time" id="fda-end-time" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Supplier</label>
+                                <input type="text" id="fda-supplier" list="fda-supplier-list" placeholder="e.g. RUBIS ENERGY KENYA" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                                <datalist id="fda-supplier-list"></datalist>
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Delivery Note / Invoice No.</label>
+                                <input type="text" id="fda-delivery-note" placeholder="e.g. DN-2026-4412" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Tanker Reg. Plate</label>
+                                <input type="text" id="fda-truck-reg" placeholder="e.g. KDK 123A" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem; text-transform:uppercase;">
+                            </div>
+                            <div>
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Driver Name</label>
+                                <input type="text" id="fda-driver" placeholder="Optional" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                            <div style="grid-column: 1 / -1;">
+                                <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Remarks / Seal &amp; Compartment Notes</label>
+                                <input type="text" id="fda-remarks" placeholder="e.g. Seals intact, settled 15 mins before final dip..." style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.86rem;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 14px;">
+                        <div style="font-weight: 800; color: #0f172a; font-size: 1rem; margin-bottom: 8px;">
+                            2. Tank Dip Readings &amp; Pump Meter Readings (Before &amp; After Offload)
+                        </div>
+                        <p style="margin: 0 0 12px; font-size: 0.82rem; color: #64748b;">
+                            Check each tank receiving fuel, enter <b>Ordered Qty</b>, <b>Dip Before</b>, and <b>Dip After</b>. If pumps sold fuel during offloading, enter nozzle <b>Meter Before</b> &amp; <b>Meter After</b> so sales during offload are automatically added back.
+                        </p>
+                        <div id="fda-tanks-container">
+                            <div style="padding: 1.5rem; text-align: center; color: #64748b; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0;">Loading station tanks &amp; nozzles...</div>
+                        </div>
+                    </div>
+
+                    <!-- Live Summary & Submit Bar -->
+                    <div id="fda-live-summary" style="background: #0b162a; color: #ffffff; border-radius: 12px; padding: 16px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 22px;">
+                            <div>
+                                <div style="font-size: 0.68rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Total Ordered</div>
+                                <div id="fda-sum-ordered" style="font-size: 1.2rem; font-weight: 800; font-family: monospace;">0.00 L</div>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.68rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Dip Gain</div>
+                                <div id="fda-sum-dip" style="font-size: 1.2rem; font-weight: 800; font-family: monospace;">0.00 L</div>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.68rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Offload Sales</div>
+                                <div id="fda-sum-sales" style="font-size: 1.2rem; font-weight: 800; font-family: monospace; color: #60a5fa;">0.00 L</div>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.68rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Actual Received</div>
+                                <div id="fda-sum-actual" style="font-size: 1.2rem; font-weight: 800; font-family: monospace; color: #34d399;">0.00 L</div>
+                            </div>
+                            <div>
+                                <div style="font-size: 0.68rem; text-transform: uppercase; color: #94a3b8; font-weight: 700;">Net Variance</div>
+                                <div id="fda-sum-variance" style="font-size: 1.25rem; font-weight: 800; font-family: monospace;">0.00 L (0.00%)</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <button type="button" id="btn-fda-save" style="background: #2563eb; color: #ffffff; border: none; border-radius: 9px; padding: 10px 18px; font-size: 0.86rem; font-weight: 700; cursor: pointer;">
+                                Save Analysis
+                            </button>
+                            <button type="button" id="btn-fda-save-email" style="background: #059669; color: #ffffff; border: none; border-radius: 9px; padding: 10px 18px; font-size: 0.86rem; font-weight: 700; cursor: pointer;">
+                                Save &amp; Email Directors
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
 
             <!-- STOCK TAKE & PHYSICAL COUNT (ADMIN ONLY) -->
             <section id="tab-stock-take" class="tab-pane">

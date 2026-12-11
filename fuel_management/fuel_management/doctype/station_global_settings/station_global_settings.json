@@ -8,7 +8,8 @@
  "field_order": [
   "enable_petty_cash",
   "enable_fleet_card_management",
-  "enable_cash_meter_reading"
+  "enable_cash_meter_reading",
+  "enable_main_cash_in_spa"
  ],
  "fields": [
   {
@@ -28,6 +29,12 @@
    "fieldname": "enable_cash_meter_reading",
    "fieldtype": "Check",
    "label": "Enable Cash Meter Reading"
+  },
+  {
+   "default": "1",
+   "fieldname": "enable_main_cash_in_spa",
+   "fieldtype": "Check",
+   "label": "Show Shift Main Cash A/C in SPA"
   }
  ],
  "grid_page_length": 50,

@@ -106,6 +106,12 @@ def get_card_holding_account_for_mop(mode_of_payment, station=None, company=None
 
 
 class CustomerPayment(Document):
+    def validate(self):
+        mode = (self.mode_of_payment or "").strip()
+        if mode and "cash" not in mode.lower():
+            if not (self.trans_no or "").strip():
+                frappe.throw(f"Transaction No. is required for {mode} payments.")
+
     def on_update(self):
         self.create_or_update_journal_entry()
 

@@ -158,6 +158,11 @@ try {
             if (typeof window.init_stock_take_module === 'function') {
                 window.init_stock_take_module(wrapper);
             }
+
+            // Initialize Shift Main Cash A/C Module (Optional via Station Global Settings)
+            if (typeof window.init_main_cash_module === 'function') {
+                window.init_main_cash_module($(wrapper));
+            }
         }
     });
 }
@@ -182,6 +187,13 @@ function apply_global_settings(wrapper) {
     } else {
         $wrapper.find('#nav-petty-cash').hide();
         $wrapper.find('#nav-expenses').show();
+    }
+
+    // Shift Main Cash A/C (Optional toggle in Station Global Settings, ON by default)
+    if (settings.enable_main_cash_in_spa === undefined || settings.enable_main_cash_in_spa === null || settings.enable_main_cash_in_spa) {
+        $wrapper.find('#nav-main-cash').show();
+    } else {
+        $wrapper.find('#nav-main-cash').hide();
     }
 }
 
@@ -346,13 +358,13 @@ function lock_ui_for_no_shift($wrapper) {
         return;
     }
 
-    $wrapper.find('.nav-item:not([data-target="tab-start"]):not([data-target="tab-home"]):not([data-target="tab-debtors"]):not([data-target="tab-monthly-reports"]):not([data-target="tab-past-reports"]):not([data-target="tab-stock-take"]):not([data-target="tab-shortage-payment"]):not([data-target="tab-shortage-transfer"]):not([data-target="tab-shorts-report"]):not([data-target="tab-shortage-mgmt"])').css({
+    $wrapper.find('.nav-item:not([data-target="tab-start"]):not([data-target="tab-home"]):not([data-target="tab-debtors"]):not([data-target="tab-monthly-reports"]):not([data-target="tab-past-reports"]):not([data-target="tab-stock-take"]):not([data-target="tab-fuel-delivery"]):not([data-target="tab-shortage-payment"]):not([data-target="tab-shortage-transfer"]):not([data-target="tab-shorts-report"]):not([data-target="tab-shortage-mgmt"]):not([data-target="tab-main-cash"])').css({
         'opacity': '0.5',
         'pointer-events': 'none'
     });
     
-    // Ensure Debtors, Monthly Reports, Past Reports, Stock Take & Shortages remain clickable
-    $wrapper.find('.nav-item[data-target="tab-debtors"], .nav-item[data-target="tab-monthly-reports"], .nav-item[data-target="tab-past-reports"], .nav-item[data-target="tab-stock-take"], .nav-item[data-target="tab-shortage-payment"], .nav-item[data-target="tab-shortage-transfer"], .nav-item[data-target="tab-shorts-report"], .nav-item[data-target="tab-shortage-mgmt"]').css({
+    // Ensure Debtors, Monthly Reports, Past Reports, Stock Take, Fuel Delivery, Shortages & Main Cash remain clickable
+    $wrapper.find('.nav-item[data-target="tab-debtors"], .nav-item[data-target="tab-monthly-reports"], .nav-item[data-target="tab-past-reports"], .nav-item[data-target="tab-stock-take"], .nav-item[data-target="tab-fuel-delivery"], .nav-item[data-target="tab-shortage-payment"], .nav-item[data-target="tab-shortage-transfer"], .nav-item[data-target="tab-shorts-report"], .nav-item[data-target="tab-shortage-mgmt"], .nav-item[data-target="tab-main-cash"]').css({
         'opacity': '1',
         'pointer-events': 'auto'
     });
@@ -487,6 +499,7 @@ function load_shift_data($wrapper) {
                 if(typeof render_station_cards === 'function') render_station_cards($wrapper);
                 if(typeof render_petty_cash === 'function') render_petty_cash($wrapper);
                 if(typeof render_cash_transfers === 'function') render_cash_transfers($wrapper);
+                if(typeof init_main_cash_module === 'function') init_main_cash_module($wrapper);
                 if(typeof render_reconcile === 'function') render_reconcile($wrapper);
 
                 // Prefill CSA assignments
@@ -1097,7 +1110,18 @@ function render_dips($wrapper) {
             uniqueTanks.push(row.fuel_tank);
         }
         let openDip = parseFloat(row.opening_dip || 0);
-        let closeDip = (row.closing_dip !== null && row.closing_dip !== undefined && row.closing_dip !== "") ? parseFloat(row.closing_dip) : null;
+        let rawClose = (row.closing_dip !== null && row.closing_dip !== undefined && row.closing_dip !== "") ? parseFloat(row.closing_dip) : null;
+        // Frappe Float defaults to 0 on newly created shift rows; treat 0 as not yet entered so placeholder shows
+        let closeDip = (rawClose !== null && rawClose > 0) ? rawClose : null;
+        let tankUpper = String(row.fuel_tank || row.fuel_item || '').toUpperCase();
+        let dipPlaceholder = 'Enter reading';
+        if (tankUpper.includes('PETROL') || tankUpper.includes('PMS') || tankUpper.includes('SUPER') || tankUpper.includes('UNLEADED')) {
+            dipPlaceholder = 'Enter PMS reading';
+        } else if (tankUpper.includes('DIESEL') || tankUpper.includes('AGO')) {
+            dipPlaceholder = 'Enter AGO reading';
+        } else if (tankUpper.includes('KEROSENE') || tankUpper.includes('DPK') || /\bIK\b/.test(tankUpper)) {
+            dipPlaceholder = 'Enter IK reading';
+        }
         let dropText = '-';
         let dropColor = '#64748b';
         if (closeDip !== null) {
@@ -1116,7 +1140,7 @@ function render_dips($wrapper) {
                 </td>
                 <td style="text-align: right;"><span class="read-only-cell dip-opening" style="font-family: monospace; font-weight: 600; font-size: 0.95rem;">${openDip.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span></td>
                 <td>
-                    <input type="number" step="0.01" class="spa-input dip-closing highlight-input" data-field="closing_dip" data-opening="${openDip}" value="${closeDip !== null ? closeDip : ''}" placeholder="Enter closing dip (L)" style="font-family: monospace; font-weight: 600; font-size: 0.95rem;">
+                    <input type="number" step="0.01" class="spa-input dip-closing highlight-input" data-field="closing_dip" data-opening="${openDip}" value="${closeDip !== null ? closeDip : ''}" placeholder="${dipPlaceholder}" style="font-family: monospace; font-weight: 600; font-size: 0.95rem; min-width: 180px;">
                 </td>
                 <td style="text-align: right;">
                     <span class="dip-drop" style="font-family: monospace; font-weight: 700; color: ${dropColor}; font-size: 0.95rem;">${dropText}</span>
@@ -2724,6 +2748,10 @@ function setup_tabs(wrapper) {
             if (typeof render_purchases === 'function') {
                 render_purchases($wrapper);
             }
+        } else if (target === 'tab-fuel-delivery') {
+            if (typeof render_fuel_delivery_analysis === 'function') {
+                render_fuel_delivery_analysis($wrapper);
+            }
         } else if (target === 'tab-dips') {
             if (typeof render_dips === 'function') {
                 render_dips($wrapper);
@@ -3004,10 +3032,10 @@ function load_dropdowns(wrapper) {
             let val = r && r.message ? r.message.enable_greasing : 1;
             let enabled = (val === undefined || val === null) ? 1 : cint(val);
             if (enabled) {
-                $w.find('.nav-item[data-target="tab-greasing"]').show();
+                $w.find('.nav-item[data-target="tab-greasing"], .nav-item[data-target="tab-grease-stock"]').show();
             } else {
-                $w.find('.nav-item[data-target="tab-greasing"]').hide();
-                if ($w.find('#tab-greasing').hasClass('active')) {
+                $w.find('.nav-item[data-target="tab-greasing"], .nav-item[data-target="tab-grease-stock"]').hide();
+                if ($w.find('#tab-greasing').hasClass('active') || $w.find('#tab-grease-stock').hasClass('active')) {
                     $w.find('.nav-item[data-target="tab-home"]').click();
                 }
             }
@@ -3221,8 +3249,8 @@ function unfreeze_all_spa_buttons($wrapper) {
     // 10. Cash Transfer save button
     $wrapper.find('#btn-save-cash-transfer').prop('disabled', false).find('.spinner').addClass('hidden');
     
-    // 11. Greasing save button
-    $wrapper.find('#btn-save-greasing').prop('disabled', false).removeClass('opacity-50 cursor-not-allowed');
+    // 11. Greasing & Grease Stock save buttons
+    $wrapper.find('#btn-save-greasing, #btn-save-greasing-stock, #btn-save-grease-stock-main').prop('disabled', false).removeClass('opacity-50 cursor-not-allowed');
     
     // 12. Catch-all: Re-enable ANY button stuck in disabled loading/spinner state
     $wrapper.find('button:disabled').each(function() {
@@ -3699,9 +3727,9 @@ function setup_actions(wrapper) {
             frappe.msgprint({
                 title: __('Closing Grease Stock Required'),
                 indicator: 'red',
-                message: __('Please enter and save the <b>Closing Grease Stock (KG)</b> in the <b>Greasing Sales</b> tab before closing this shift.')
+                message: __('Please enter and save the <b>Closing Grease Stock (KG)</b> in the <b>Grease Stock</b> module before closing this shift.')
             });
-            $wrapper.find('.nav-item[data-target="tab-greasing"]').click();
+            $wrapper.find('.nav-item[data-target="tab-grease-stock"]').click();
             setTimeout(() => { $wrapper.find('#greasing-closing-balance').focus(); }, 250);
             return;
         }
@@ -4943,8 +4971,18 @@ function render_customer_payments($wrapper) {
         $wrapper.find('#cp-sum-customer').text(cust || '\u2014');
         let csa_txt = $wrapper.find('#cp-csa').val() ? $wrapper.find('#cp-csa option:selected').text() : '';
         $wrapper.find('#cp-sum-csa').text(csa_txt || '\u2014');
-        $wrapper.find('#cp-sum-mode').text($wrapper.find('#cp-mode').val() || '\u2014');
+        let mode_val = ($wrapper.find('#cp-mode').val() || '').trim();
+        $wrapper.find('#cp-sum-mode').text(mode_val || '\u2014');
         $wrapper.find('#cp-sum-trans').text(($wrapper.find('#cp-trans-no').val() || '').trim().toUpperCase() || '\u2014');
+        let is_cash_mode = mode_val.toLowerCase().includes('cash');
+        let $transInd = $wrapper.find('#cp-trans-no-indicator');
+        if (is_cash_mode) {
+            $transInd.removeClass('req').addClass('opt').text('(optional)');
+            $wrapper.find('#cp-trans-no').prop('required', false);
+        } else {
+            $transInd.removeClass('opt').addClass('req').text('*');
+            $wrapper.find('#cp-trans-no').prop('required', true);
+        }
     };
     $wrapper.find('#cp-amount, #cp-customer-input, #cp-csa, #cp-mode, #cp-trans-no')
         .off('input.cpsum change.cpsum').on('input.cpsum change.cpsum', update_cp_summary);
@@ -5110,12 +5148,18 @@ function render_customer_payments($wrapper) {
         }
         let csa = $wrapper.find('#cp-csa').val();
         let mode = $wrapper.find('#cp-mode').val();
-        let trans_no = $wrapper.find('#cp-trans-no').val();
+        let trans_no = ($wrapper.find('#cp-trans-no').val() || '').trim().toUpperCase();
         let amount = parseFloat($wrapper.find('#cp-amount').val()) || 0;
         let memo = $wrapper.find('#cp-memo').val();
 
         if (!customer || !mode || amount <= 0) {
             frappe.show_alert({message: "Customer, Mode of Payment, and valid Amount are required.", indicator: "red"});
+            return;
+        }
+
+        if (!mode.toLowerCase().includes('cash') && !trans_no) {
+            frappe.show_alert({message: `Transaction No. is required for ${mode} payments.`, indicator: "red"});
+            $wrapper.find('#cp-trans-no').focus();
             return;
         }
 
@@ -6004,7 +6048,7 @@ function render_topups($wrapper) {
     };
     populate_topup_csas();
 
-    // 2.5 Setup Mode of Payment Dropdown (Filtered to Selected Station only)
+    // 2.5 Setup Mode of Payment Dropdown (Cash Only — Filtered to Selected Station)
     let selected_station = $wrapper.find('#navbar-select-station').val() || (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station) || (window.SHIFT_DOC && window.SHIFT_DOC.station) || '';
     let mop_filters = { enabled: 1 };
     if (selected_station) {
@@ -6012,13 +6056,21 @@ function render_topups($wrapper) {
     }
     frappe.call({
         method: "frappe.client.get_list",
-        args: { doctype: "Mode of Payment", filters: mop_filters, fields: ["name"], order_by: "name asc", limit_page_length: 100 },
+        args: { doctype: "Mode of Payment", filters: mop_filters, fields: ["name", "type"], order_by: "name asc", limit_page_length: 100 },
         callback: function(r) {
-            let mopOpts = '<option value="">Select Mode...</option>';
-            if (r.message) {
-                r.message.forEach(m => {
+            let cashModes = (r.message || []).filter(m =>
+                (m.type || '').toLowerCase() === 'cash' || (m.name || '').toLowerCase().includes('cash')
+            );
+            let mopOpts = '';
+            if (cashModes.length === 1) {
+                mopOpts = `<option value="${cashModes[0].name}" selected>${cashModes[0].name}</option>`;
+            } else if (cashModes.length > 1) {
+                mopOpts = '<option value="">Select Cash Mode...</option>';
+                cashModes.forEach(m => {
                     mopOpts += `<option value="${m.name}">${m.name}</option>`;
                 });
+            } else {
+                mopOpts = '<option value="Cash" selected>Cash</option>';
             }
             $wrapper.find('#topup-mop').html(mopOpts);
         }
@@ -6073,32 +6125,42 @@ function render_topups($wrapper) {
                     
                     let sDate = row.shift_date || row.date || "";
                     let shiftName = row.shift_template || row.shift || "";
+                    let isActiveShiftRow = Boolean(
+                        !is_locked &&
+                        window.ACTIVE_SHIFT &&
+                        window.ACTIVE_SHIFT.name &&
+                        row.shift === window.ACTIVE_SHIFT.name
+                    );
                     
-                    let editBtn = `
-                        <button type="button" class="btn btn-xs btn-edit-topup" 
-                            data-name="${row.name}" 
-                            data-card="${frappe.utils.escape_html(row.card || '')}" 
-                            data-csa="${frappe.utils.escape_html(row.csa || '')}" 
-                            data-rrn="${frappe.utils.escape_html(row.rrn_number || '')}" 
-                            data-mop="${frappe.utils.escape_html(row.mode_of_payment || '')}" 
-                            data-amount="${row.amount || 0}"
-                            style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; cursor: pointer; margin-right: 6px; display: inline-flex; align-items: center; gap: 3px;" 
-                            title="Edit Top-Up">
-                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                            Edit
-                        </button>
-                    `;
+                    let actionsHtml = `<span style="color: #94a3b8; font-size: 0.78rem; font-weight: 600;">Locked</span>`;
+                    if (isActiveShiftRow) {
+                        let editBtn = `
+                            <button type="button" class="btn btn-xs btn-edit-topup" 
+                                data-name="${row.name}" 
+                                data-card="${frappe.utils.escape_html(row.card || '')}" 
+                                data-csa="${frappe.utils.escape_html(row.csa || '')}" 
+                                data-rrn="${frappe.utils.escape_html(row.rrn_number || '')}" 
+                                data-mop="${frappe.utils.escape_html(row.mode_of_payment || '')}" 
+                                data-amount="${row.amount || 0}"
+                                style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; cursor: pointer; margin-right: 6px; display: inline-flex; align-items: center; gap: 3px;" 
+                                title="Edit Top-Up">
+                                <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+                                Edit
+                            </button>
+                        `;
 
-                    let deleteBtn = `
-                        <button type="button" class="btn btn-xs btn-delete-topup" 
-                            data-name="${row.name}" 
-                            data-amount="${row.amount || 0}" 
-                            style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" 
-                            title="Delete Top-Up">
-                            <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                            Delete
-                        </button>
-                    `;
+                        let deleteBtn = `
+                            <button type="button" class="btn btn-xs btn-delete-topup" 
+                                data-name="${row.name}" 
+                                data-amount="${row.amount || 0}" 
+                                style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;" 
+                                title="Delete Top-Up">
+                                <svg style="width: 12px; height: 12px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                Delete
+                            </button>
+                        `;
+                        actionsHtml = `${editBtn}${deleteBtn}`;
+                    }
 
                     html += `
                         <tr>
@@ -6112,8 +6174,7 @@ function render_topups($wrapper) {
                             <td><span class="badge">${row.mode_of_payment || ""}</span></td>
                             <td style="font-weight: 700; color: #0f172a;">${parseFloat(row.amount || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
                             <td style="text-align: center; white-space: nowrap;">
-                                ${editBtn}
-                                ${deleteBtn}
+                                ${actionsHtml}
                             </td>
                         </tr>
                     `;
@@ -6302,12 +6363,14 @@ function render_topups($wrapper) {
                 if(r.message) {
                     frappe.show_alert({message: "Top-Up saved successfully!", indicator: "green"});
                     
-                    // Clear inputs
+                    // Clear inputs (keep Cash mode pre-selected when single option)
                     $wrapper.find('#topup-card').val('');
                     $wrapper.find('#topup-csa').val('');
                     $wrapper.find('#topup-rrn').val('');
                     $wrapper.find('#topup-amount').val('');
-                    $wrapper.find('#topup-mop').val('');
+                    if ($wrapper.find('#topup-mop option').length > 1) {
+                        $wrapper.find('#topup-mop').val('');
+                    }
                     
                     // Switch to history view and refresh
                     $wrapper.find('#tab-topups .seg-btn[data-view="history"]').click();
@@ -6502,6 +6565,8 @@ function fetch_inventory_report($wrapper) {
                 
                 let unique_items = [];
                 let item_opts = '';
+                let mobItems = [];
+                let mobCats = [];
 
                 let total_skus = 0;
                 let total_opening = 0;
@@ -6550,6 +6615,7 @@ function fetch_inventory_report($wrapper) {
                     let grpEsc = frappe.utils.escape_html(group);
 
                     catPillsHtml += `<button type="button" class="inv-pill-btn" data-cat="${grpEsc}">${grpEsc.toUpperCase()} <span class="pill-count">${itemsInGroup.length}</span></button>`;
+                    mobCats.push({ key: group, count: itemsInGroup.length });
 
                     // Collapsible Group Header with Summary Badges
                     html += `
@@ -6598,6 +6664,20 @@ function fetch_inventory_report($wrapper) {
                             unique_items.push(row.item_code);
                             item_opts += `<option data-value="${row.item_code}" value="${row.item_name} (${row.item_code})"></option>`;
                         }
+
+                        mobItems.push({
+                            group: group,
+                            item_name: row.item_name || row.item_code || '',
+                            item_code: row.item_code || '',
+                            op_total: op_t,
+                            purchases: pu,
+                            sales: sl,
+                            borrowed_in: bi,
+                            borrowed_out: bo,
+                            cl_store: cl_st,
+                            cl_forecourt: cl_fc,
+                            cl_total: cl_t
+                        });
 
                         html += `
                             <tr class="data-row" data-group="${grpEsc}" data-cl="${cl_t}" data-moved="${hasMoved}">
@@ -6663,6 +6743,8 @@ function fetch_inventory_report($wrapper) {
                 if ($wrapper.find('#stock-transfer-item-list').children().length === 0) {
                     $wrapper.find('#stock-transfer-item-list').html(item_opts);
                 }
+
+                render_spa_inv_mobile($wrapper, mobItems, mobCats, total_closing, cnt_low, cnt_out, fromDate, toDate);
                 
             } else {
                 html = '<tr><td colspan="12" class="text-center" style="color: #64748b; padding: 2.5rem;">No inventory data found for this period.</td></tr>';
@@ -6675,6 +6757,7 @@ function fetch_inventory_report($wrapper) {
                 $wrapper.find('#metric-inv-closing').text('0');
                 $wrapper.find('#metric-inv-closing-split').text('FC: 0 • Store: 0');
                 $wrapper.find('#chip-inv-low, #chip-inv-negatives').hide();
+                render_spa_inv_mobile($wrapper, [], [], 0, 0, 0, fromDate, toDate);
             }
             
             $wrapper.find('#list-inventory-status').html(html);
@@ -6689,6 +6772,117 @@ function fetch_inventory_report($wrapper) {
             apply_inventory_filters($wrapper);
         }
     });
+}
+
+function render_spa_inv_mobile($wrapper, items, cats, totalBalance, lowCount, outCount, fromDate, toDate) {
+    $wrapper.find('#spa-inv-mob-balance').text((totalBalance || 0).toLocaleString('en-US'));
+    $wrapper.find('#spa-inv-mob-low').text((lowCount || 0).toLocaleString('en-US'));
+    $wrapper.find('#spa-inv-mob-out').text((outCount || 0).toLocaleString('en-US'));
+    if (fromDate) $wrapper.find('#spa-inv-mob-from').val(fromDate);
+    if (toDate) $wrapper.find('#spa-inv-mob-to').val(toDate);
+
+    let toTitle = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    let activeCat = $wrapper.data('spa_mob_cat') || 'all';
+
+    let catHtml = `<button type="button" class="inv-mob-cat-pill ${activeCat === 'all' ? 'active' : ''}" data-mob-cat="all">All ${items.length}</button>`;
+    (cats || []).forEach(c => {
+        let esc = frappe.utils.escape_html(c.key);
+        catHtml += `<button type="button" class="inv-mob-cat-pill ${activeCat === c.key ? 'active' : ''}" data-mob-cat="${esc}">${frappe.utils.escape_html(toTitle(c.key))} ${c.count}</button>`;
+    });
+    $wrapper.find('#spa-inv-mob-cats').html(catHtml);
+
+    let paintCards = function() {
+        let q = ($wrapper.find('#spa-inv-mob-search').val() || '').trim().toLowerCase();
+        let curCat = $wrapper.data('spa_mob_cat') || 'all';
+        let curStatus = $wrapper.data('spa_mob_status') || 'all';
+
+        let filtered = (items || []).filter(it => {
+            if (curCat !== 'all' && it.group !== curCat) return false;
+            if (curStatus === 'low' && !(it.cl_total > 0 && it.cl_total <= 5)) return false;
+            if (curStatus === 'out' && !(it.cl_total <= 0)) return false;
+            if (q && !(it.item_name.toLowerCase().includes(q) || it.item_code.toLowerCase().includes(q))) return false;
+            return true;
+        });
+
+        if (!filtered.length) {
+            $wrapper.find('#spa-inv-mob-list').html('<div style="text-align:center; color:#64748b; padding:2rem; background:#fff; border-radius:14px; border:1px solid #e2e8f0; font-size:0.88rem;">No matching products found.</div>');
+            return;
+        }
+
+        let cardHtml = '';
+        filtered.forEach(it => {
+            let badgeCls = 'in-stock';
+            let badgeTxt = 'In stock';
+            if (it.cl_total <= 0) {
+                badgeCls = 'out';
+                badgeTxt = 'Out';
+            } else if (it.cl_total <= 5) {
+                badgeCls = 'low';
+                badgeTxt = 'Low';
+            }
+            cardHtml += `
+                <div class="inv-mob-card">
+                    <div class="inv-mob-card-main">
+                        <div style="min-width:0;">
+                            <div class="inv-mob-card-name">${frappe.utils.escape_html(it.item_name)}</div>
+                            <div class="inv-mob-card-split">Store ${it.cl_store.toLocaleString('en-US')} &middot; Forecourt ${it.cl_forecourt.toLocaleString('en-US')}</div>
+                        </div>
+                        <div class="inv-mob-card-right">
+                            <div class="inv-mob-card-qty">${it.cl_total.toLocaleString('en-US')}</div>
+                            <span class="inv-mob-badge ${badgeCls}">${badgeTxt}</span>
+                        </div>
+                    </div>
+                    <div class="inv-mob-card-extra">
+                        <span>Open: <b>${it.op_total.toLocaleString('en-US')}</b></span>
+                        <span>Purch: <b>+${it.purchases.toLocaleString('en-US')}</b></span>
+                        <span>Sales: <b>-${it.sales.toLocaleString('en-US')}</b></span>
+                        <span>Borr: <b>+${it.borrowed_in.toLocaleString('en-US')}/-${it.borrowed_out.toLocaleString('en-US')}</b></span>
+                    </div>
+                </div>
+            `;
+        });
+        $wrapper.find('#spa-inv-mob-list').html(cardHtml);
+        $wrapper.find('#spa-inv-mob-list .inv-mob-card').off('click').on('click', function() {
+            $(this).toggleClass('expanded');
+        });
+    };
+
+    $wrapper.find('#spa-inv-mob-cats .inv-mob-cat-pill').off('click').on('click', function() {
+        let cat = $(this).attr('data-mob-cat');
+        $wrapper.data('spa_mob_cat', cat);
+        $wrapper.find('#spa-inv-mob-cats .inv-mob-cat-pill').removeClass('active');
+        $(this).addClass('active');
+        paintCards();
+    });
+
+    $wrapper.find('#spa-inv-mob-kpis .inv-mob-kpi').off('click').on('click', function() {
+        let st = $(this).attr('data-mob-status');
+        $wrapper.data('spa_mob_status', st);
+        $wrapper.find('#spa-inv-mob-kpis .inv-mob-kpi').removeClass('active');
+        $(this).addClass('active');
+        paintCards();
+    });
+
+    $wrapper.find('#spa-inv-mob-search').off('input').on('input', function() {
+        paintCards();
+    });
+
+    $wrapper.find('#spa-inv-mob-filter-btn').off('click').on('click', function() {
+        $(this).toggleClass('active');
+        $wrapper.find('#spa-inv-mob-drawer').toggleClass('open');
+    });
+
+    $wrapper.find('#spa-inv-mob-apply').off('click').on('click', function() {
+        let nf = $wrapper.find('#spa-inv-mob-from').val();
+        let nt = $wrapper.find('#spa-inv-mob-to').val();
+        if (nf) $wrapper.find('#inventory-date-from').val(nf);
+        if (nt) $wrapper.find('#inventory-date-to').val(nt);
+        $wrapper.find('#spa-inv-mob-drawer').removeClass('open');
+        $wrapper.find('#spa-inv-mob-filter-btn').removeClass('active');
+        fetch_inventory_report($wrapper);
+    });
+
+    paintCards();
 }
 
 
@@ -11153,17 +11347,17 @@ function render_greasing(wrapper) {
     let shift_name = (window.SHIFT_DOC && (window.SHIFT_DOC.shift_name_display || window.SHIFT_DOC.name)) || (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.name) || "--";
     let shift_date = (window.SHIFT_DOC && window.SHIFT_DOC.shift_date) ? (frappe.datetime.str_to_user(window.SHIFT_DOC.shift_date) || window.SHIFT_DOC.shift_date) : "--";
     
-    $wrapper.find('#greasing-shift-name').text(shift_name);
-    $wrapper.find('#greasing-shift-date').text(shift_date);
+    $wrapper.find('#greasing-shift-name, #grease-stock-shift-name').text(shift_name);
+    $wrapper.find('#greasing-shift-date, #grease-stock-shift-date').text(shift_date);
 
     if(is_locked) {
-        $wrapper.find('#greasing-status-badge').html('<span>🔒 Shift Closed / Read-Only</span>').css({
+        $wrapper.find('#greasing-status-badge, #grease-stock-status-badge').html('<span>🔒 Shift Closed / Read-Only</span>').css({
             'background': '#f1f5f9',
             'color': '#475569',
             'border-color': '#cbd5e1'
         });
         $wrapper.find('#greasing-opening-balance, #greasing-top-up, #greasing-closing-balance, #greasing-csa, #greasing-vehicle-type, #greasing-num-vehicles').prop('disabled', true);
-        $wrapper.find('#btn-add-greasing, #btn-save-greasing, #btn-toggle-grease-issue').prop('disabled', true).addClass('opacity-50 cursor-not-allowed');
+        $wrapper.find('#btn-add-greasing, #btn-save-greasing, #btn-save-greasing-stock, #btn-save-grease-stock-main, #btn-toggle-grease-issue').prop('disabled', true).addClass('opacity-50 cursor-not-allowed');
         $wrapper.find('#grease-issue-panel').hide();
     } else {
         $wrapper.find('#greasing-status-badge').html('<span>● Active Service</span>').css({
@@ -11171,9 +11365,14 @@ function render_greasing(wrapper) {
             'color': '#065f46',
             'border-color': '#a7f3d0'
         });
+        $wrapper.find('#grease-stock-status-badge').html('<span>● Active Shift</span>').css({
+            'background': '#ecfdf5',
+            'color': '#065f46',
+            'border-color': '#a7f3d0'
+        });
         $wrapper.find('#greasing-opening-balance').prop('disabled', true).prop('readonly', true);
         $wrapper.find('#greasing-top-up, #greasing-closing-balance, #greasing-csa, #greasing-vehicle-type, #greasing-num-vehicles').prop('disabled', false);
-        $wrapper.find('#btn-add-greasing, #btn-save-greasing, #btn-toggle-grease-issue').prop('disabled', false).removeClass('opacity-50 cursor-not-allowed');
+        $wrapper.find('#btn-add-greasing, #btn-save-greasing, #btn-save-greasing-stock, #btn-save-grease-stock-main, #btn-toggle-grease-issue').prop('disabled', false).removeClass('opacity-50 cursor-not-allowed');
     }
 
     // Load Inventory Values
@@ -11881,12 +12080,73 @@ function render_greasing(wrapper) {
         frappe.show_alert({message: `Added ${num} greasing service(s)`, indicator: "green"});
     });
 
-    // 8. Save Greasing Data & Physical Inventory
+    // 8. Save Greasing Sales (Services Only) & Close Entry Form
     $wrapper.find('#btn-save-greasing').off('click').on('click', function() {
         if(is_locked) return;
         let $btn = $(this);
         let orig = $btn.html();
+
+        let local_greasing_sales = (window.SHIFT_DOC && window.SHIFT_DOC.greasing_sales) ? window.SHIFT_DOC.greasing_sales : [];
+        let total_sales = 0;
+        local_greasing_sales.forEach(row => {
+            total_sales += (parseFloat(row.total_amount) || 0);
+        });
         
+        let shift_name = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.name) || (window.SHIFT_DOC && window.SHIFT_DOC.name);
+        if (!shift_name) {
+            frappe.show_alert({message: "No active shift found.", indicator: "red"});
+            return;
+        }
+
+        frappe.dom.freeze("Saving Greasing Sales...");
+        $btn.html('<span class="spinner inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span> Saving Greasing Sales...').prop('disabled', true);
+
+        frappe.call({
+            method: "frappe.client.get",
+            args: { doctype: "Shift", name: shift_name },
+            callback: function(res) {
+                if (!res.message) {
+                    frappe.dom.unfreeze();
+                    $btn.html(orig).prop('disabled', false);
+                    return;
+                }
+                let doc = res.message;
+                doc.total_greasing_sales = total_sales;
+                doc.greasing_sales = local_greasing_sales;
+
+                frappe.call({
+                    method: "frappe.client.save",
+                    args: {
+                        doc: doc
+                    },
+                    callback: function(r) {
+                        if(!r.exc) {
+                            if (r.message) {
+                                window.SHIFT_DOC = r.message;
+                            }
+                            frappe.show_alert({message: "Greasing Sales Saved Successfully!", indicator: "green"});
+                            load_shift_data($wrapper);
+                            // Close entry form by returning to Historical View
+                            $wrapper.find('#tab-greasing .seg-btn[data-view="history"]').click();
+                        }
+                    },
+                    always: function() {
+                        frappe.dom.unfreeze();
+                        $btn.html(orig).prop('disabled', false);
+                    }
+                });
+            },
+            error: function() {
+                frappe.dom.unfreeze();
+                $btn.html(orig).prop('disabled', false);
+            }
+        });
+    });
+
+    // 8b. Save Grease Stock (Separate Module) with Loading Overlay
+    let save_grease_stock = function() {
+        if(is_locked) return;
+
         let op = parseFloat($wrapper.find('#greasing-opening-balance').val()) || 0;
         let top = parseFloat($wrapper.find('#greasing-top-up').val()) || 0;
         let clRaw = String($wrapper.find('#greasing-closing-balance').val() ?? '').trim();
@@ -11906,26 +12166,33 @@ function render_greasing(wrapper) {
 
         let used = clEntered ? Math.max(0, op + top - cl) : 0;
 
-        let local_greasing_sales = (window.SHIFT_DOC && window.SHIFT_DOC.greasing_sales) ? window.SHIFT_DOC.greasing_sales : [];
-        let total_sales = 0;
-        local_greasing_sales.forEach(row => {
-            total_sales += (parseFloat(row.total_amount) || 0);
-        });
-        
         let shift_name = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.name) || (window.SHIFT_DOC && window.SHIFT_DOC.name);
         if (!shift_name) {
             frappe.show_alert({message: "No active shift found.", indicator: "red"});
             return;
         }
 
-        $btn.html('<span class="spinner inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span> Saving Greasing Data...').prop('disabled', true);
+        let $inlineBtn = $wrapper.find('#btn-save-greasing-stock');
+        let $mainBtn = $wrapper.find('#btn-save-grease-stock-main');
+        let origInline = $inlineBtn.html();
+        let origMain = $mainBtn.html();
+
+        frappe.dom.freeze("Saving Grease Stock...");
+        $inlineBtn.html('<span class="spinner-border spinner-border-sm" style="width: 12px; height: 12px;"></span> Saving...').prop('disabled', true);
+        $mainBtn.html('<span class="spinner inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span> Saving Grease Stock...').prop('disabled', true);
+
+        let restore_stock_btns = function() {
+            frappe.dom.unfreeze();
+            $inlineBtn.html(origInline).prop('disabled', false);
+            $mainBtn.html(origMain).prop('disabled', false);
+        };
 
         frappe.call({
             method: "frappe.client.get",
             args: { doctype: "Shift", name: shift_name },
             callback: function(res) {
                 if (!res.message) {
-                    $btn.html(orig).prop('disabled', false);
+                    restore_stock_btns();
                     return;
                 }
                 let doc = res.message;
@@ -11934,14 +12201,10 @@ function render_greasing(wrapper) {
                 doc.grease_closing_balance = cl;
                 doc.grease_closing_entered = clEntered ? 1 : 0;
                 doc.grease_used = used;
-                doc.total_greasing_sales = total_sales;
-                doc.greasing_sales = local_greasing_sales;
 
                 frappe.call({
                     method: "frappe.client.save",
-                    args: {
-                        doc: doc
-                    },
+                    args: { doc: doc },
                     callback: function(r) {
                         if(!r.exc) {
                             if (r.message) {
@@ -11954,29 +12217,22 @@ function render_greasing(wrapper) {
                                 window.ACTIVE_SHIFT.grease_closing_entered = clEntered ? 1 : 0;
                                 window.ACTIVE_SHIFT.grease_used = used;
                             }
-                            frappe.show_alert({message: "Greasing Data & Inventory Saved Successfully!", indicator: "green"});
+                            frappe.show_alert({message: "Grease Stock Saved Successfully!", indicator: "green"});
                             load_shift_data($wrapper);
                         }
                     },
-                    always: function() {
-                        $btn.html(orig).prop('disabled', false);
-                    }
+                    always: restore_stock_btns
                 });
             },
-            error: function() {
-                $btn.html(orig).prop('disabled', false);
-            }
+            error: restore_stock_btns
         });
-    });
+    };
 
-    // Quick Save Stock button right next to Closing Stock input (works even with 0 greasing sales)
-    $wrapper.find('#btn-save-greasing-stock').off('click').on('click', function() {
-        $wrapper.find('#btn-save-greasing').trigger('click');
-    });
+    $wrapper.find('#btn-save-greasing-stock, #btn-save-grease-stock-main').off('click').on('click', save_grease_stock);
     $wrapper.find('#greasing-closing-balance').off('keydown.saveStock').on('keydown.saveStock', function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
-            $wrapper.find('#btn-save-greasing').trigger('click');
+            save_grease_stock();
         }
     });
 
@@ -14263,7 +14519,11 @@ window.generate_end_shift_report = function($wrapper, targetShiftName = null) {
                             doc.csa_reconciliation = (r.message && r.message.reconciliations) ? r.message.reconciliations : [];
                             doc.non_shift_amount = (r.message && r.message.non_shift_amount) ? r.message.non_shift_amount : 0;
                             doc.customer_payments_total = (r.message && r.message.customer_payments_total) ? r.message.customer_payments_total : 0;
+                            doc.customer_payments_cash_total = (r.message && r.message.customer_payments_cash_total) ? r.message.customer_payments_cash_total : 0;
                             doc.customer_payments_breakdown = (r.message && r.message.customer_payments_breakdown) ? r.message.customer_payments_breakdown : [];
+                            doc.shortage_payments_total = (r.message && r.message.shortage_payments_total) ? r.message.shortage_payments_total : 0;
+                            doc.shortage_payments_cash_total = (r.message && r.message.shortage_payments_cash_total) ? r.message.shortage_payments_cash_total : 0;
+                            doc.shortage_payments_breakdown = (r.message && r.message.shortage_payments_breakdown) ? r.message.shortage_payments_breakdown : [];
                             doc.topups_total = (r.message && r.message.topups_total) ? r.message.topups_total : 0;
                             doc.cards_breakdown = (r.message && r.message.cards_breakdown) ? r.message.cards_breakdown : [];
                             doc.invoices_breakdown = (r.message && r.message.invoices_breakdown) ? r.message.invoices_breakdown : [];
@@ -14466,7 +14726,11 @@ window.generate_end_shift_report = function($wrapper, targetShiftName = null) {
                                 }
                                 
                                 let cp_total = doc.customer_payments_total || 0;
+                                let cp_cash_total = doc.customer_payments_cash_total || 0;
+                                let sp_total = doc.shortage_payments_total || 0;
+                                let sp_cash_total = doc.shortage_payments_cash_total || 0;
                                 let topups_total = doc.topups_total || 0;
+                                let total_cash_collected = total_submitted_cash + sp_cash_total + cp_cash_total;
                                 let calc_expected = total_pump_cash - (total_invoices + total_cards + total_mpesa + total_expenses + total_discounts);
                                 
                                 let cards_html = '';
@@ -14519,7 +14783,21 @@ window.generate_end_shift_report = function($wrapper, targetShiftName = null) {
                                                 }
                                                 return cp_html;
                                             })()}
+                                            <div class="summary-row" style="display:flex; justify-content:space-between; padding:4px 0; font-size:12px; border-bottom:1px solid #f1f5f9;"><span>Shortage Payments (Non-Shift)</span> <strong style="font-family:monospace;">${frappe.format(sp_total, {fieldtype: 'Currency'})}</strong></div>
+                                            ${(function(){
+                                                let sp_html = '';
+                                                if (doc.shortage_payments_breakdown && doc.shortage_payments_breakdown.length > 0) {
+                                                    doc.shortage_payments_breakdown.forEach(sp => {
+                                                        let empLabel = sp.employee_name || sp.employee || 'Unknown';
+                                                        let modeTag = sp.payment_mode ? ` (${sp.payment_mode})` : '';
+                                                        sp_html += `<div class="summary-row" style="color: #64748b; padding-left: 15px; font-size: 0.85rem;"><span>↳ ${frappe.utils.escape_html(empLabel + modeTag)}</span> <span>${frappe.format(sp.amount || 0, {fieldtype: 'Currency'})}</span></div>`;
+                                                    });
+                                                }
+                                                return sp_html;
+                                            })()}
                                             <div class="summary-row" style="display:flex; justify-content:space-between; padding:4px 0; font-size:12px; border-bottom:1px solid #f1f5f9;"><span>Supplier Top-Ups (Non-Shift)</span> <strong style="font-family:monospace;">${frappe.format(topups_total, {fieldtype: 'Currency'})}</strong></div>
+                                            <div class="summary-row total" style="display:flex; justify-content:space-between; padding:8px 0 2px 0; font-size:13px; font-weight:900; border-top:2px solid #047857; margin-top:8px; color:#047857;"><span>TOTAL CASH COLLECTED IN SHIFT</span> <span style="font-family:monospace;">${frappe.format(total_cash_collected, {fieldtype: 'Currency'})}</span></div>
+                                            <div style="font-size:10.5px; color:#64748b; text-align:right; padding-bottom:2px;">CSAs Cash (${frappe.format(total_submitted_cash, {fieldtype: 'Currency'})}) + Shortage Cash (${frappe.format(sp_cash_total, {fieldtype: 'Currency'})})${cp_cash_total > 0 ? ' + Customer Cash (' + frappe.format(cp_cash_total, {fieldtype: 'Currency'}) + ')' : ''}</div>
                                         </div>
                                     </div>
                                 </div>
@@ -17925,10 +18203,30 @@ window.switch_to_shorts_report = function() {
     window.switch_shortage_subtab('tab-shorts-report');
 };
 
+window.switch_shortage_pay_view = function(view) {
+    $('#shortage-pay-seg-control .sp-seg-btn').removeClass('active');
+    $(`#shortage-pay-seg-control .sp-seg-btn[data-sp-view="${view}"]`).addClass('active');
+    $('#tab-shortage-payment .sp-view-pane').removeClass('active');
+    if (view === 'form') {
+        $('#shortage-pay-form-view').addClass('active');
+    } else {
+        $('#shortage-pay-history-view').addClass('active');
+    }
+};
+
+window.show_shortage_pay_history = function() {
+    window.switch_shortage_pay_view('history');
+};
+
+window.show_shortage_pay_form = function() {
+    window.switch_shortage_pay_view('form');
+};
+
 window.render_shortage_payment = function() {
     if (!$('#shortage-pay-date').val()) {
         $('#shortage-pay-date').val(frappe.datetime.get_today());
     }
+    window.switch_shortage_pay_view('history');
     window.load_shortage_form_data();
     window.load_shortage_pay_history();
 };
@@ -18098,25 +18396,37 @@ window.render_shortage_pay_table = function(rows) {
         
         let remarksDisplay = row.remarks ? `<span class="text-xs text-gray-600 line-clamp-1" title="${frappe.utils.escape_html(row.remarks)}">${frappe.utils.escape_html(row.remarks)}</span>` : `<span class="text-gray-400 text-xs">—</span>`;
         
-        let actions = `
-            <div class="flex items-center justify-center gap-1">
-                <button type="button" class="btn-edit-shortage p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-md transition-colors" data-doctype="Staff Shortage Payment" data-name="${row.name}" title="Edit Record">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                </button>
-                <button type="button" class="btn-delete-shortage p-1.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-md transition-colors" data-doctype="Staff Shortage Payment" data-name="${row.name}" data-amount="${row.amount}" data-type="Payment" title="Delete Record">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                </button>
-            </div>
-        `;
+        let isActiveShiftRow = Boolean(
+            window.ACTIVE_SHIFT &&
+            window.ACTIVE_SHIFT.status === 'Open' &&
+            window.ACTIVE_SHIFT.name &&
+            row.shift_reference === window.ACTIVE_SHIFT.name
+        );
+
+        let actions = `<span style="color: #94a3b8; font-size: 0.78rem; font-weight: 600;">Locked</span>`;
+        if (isActiveShiftRow) {
+            actions = `
+                <div class="flex items-center justify-center gap-1.5">
+                    <button type="button" class="btn-edit-shortage" data-doctype="Staff Shortage Payment" data-name="${row.name}" title="Edit Record" style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        Edit
+                    </button>
+                    <button type="button" class="btn-delete-shortage" data-doctype="Staff Shortage Payment" data-name="${row.name}" data-amount="${row.amount}" data-type="Payment" title="Delete Record" style="padding: 4px 10px; font-size: 0.75rem; font-weight: 700; border-radius: 6px; background: #fef2f2; color: #dc2626; border: 1px solid #fecaca; cursor: pointer; display: inline-flex; align-items: center; gap: 3px;">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                        Delete
+                    </button>
+                </div>
+            `;
+        }
         
         html += `
-            <tr class="hover:bg-blue-50/40 transition-colors">
+            <tr class="transition-colors">
                 <td class="px-4 py-3 whitespace-nowrap text-gray-800 font-medium">${frappe.datetime.str_to_user(row.date)}</td>
                 <td class="px-4 py-3 whitespace-nowrap font-mono text-xs text-gray-600 font-semibold">${row.name}</td>
                 <td class="px-4 py-3">${staffDisplay}</td>
                 <td class="px-4 py-3 whitespace-nowrap">${modeRefDisplay}</td>
                 <td class="px-4 py-3">${remarksDisplay}</td>
-                <td class="px-4 py-3 whitespace-nowrap text-right font-bold text-blue-900">${format_currency(row.amount)}</td>
+                <td class="px-4 py-3 whitespace-nowrap text-right font-bold text-blue-900" style="font-size: 0.96rem; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;">${format_currency(row.amount)}</td>
                 <td class="px-4 py-3 whitespace-nowrap text-center">${actions}</td>
             </tr>
         `;
@@ -18529,6 +18839,7 @@ window.submit_shortage_payment = function() {
                 $('#shortage-pay-remarks').val('');
                 window.load_shortage_form_data();
                 window.load_shortage_pay_history();
+                window.switch_shortage_pay_view('history');
                 if (typeof window.load_shortage_balances === 'function') {
                     window.load_shortage_balances();
                 }
@@ -20999,5 +21310,698 @@ function submit_stock_take_correction($wrapper) {
         });
     });
 }
+
+
+// =========================================================================
+// FUEL DELIVERY ANALYSIS MODULE (Before/After Dips + Offload Meters + Email)
+// =========================================================================
+
+window.FDA_STATE = {
+    station: '',
+    owner_email: '',
+    tanks: [],
+    records: []
+};
+
+function render_fuel_delivery_analysis($wrapper) {
+    let station = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station)
+        || $wrapper.find('#navbar-select-station').val()
+        || $wrapper.find('#select-station').val()
+        || frappe.defaults.get_user_default('station')
+        || '';
+
+    window.FDA_STATE.station = station;
+    $wrapper.find('#fda-station-pill').text(`Station: ${station || 'All Stations'}`);
+
+    let defaultDate = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.shift_date) || frappe.datetime.get_today();
+    if (!$wrapper.find('#fda-date').val()) {
+        $wrapper.find('#fda-date').val(defaultDate);
+    }
+
+    let switchView = function(view) {
+        $wrapper.find('#fda-seg-control .fda-seg-btn').removeClass('active');
+        $wrapper.find(`#fda-seg-control .fda-seg-btn[data-fda-view="${view}"]`).addClass('active');
+        $wrapper.find('#tab-fuel-delivery .fda-view-pane').removeClass('active');
+        if (view === 'form') {
+            $wrapper.find('#fda-form-view').addClass('active');
+        } else {
+            $wrapper.find('#fda-history-view').addClass('active');
+        }
+    };
+
+    $wrapper.find('#fda-seg-control .fda-seg-btn').off('click').on('click', function() {
+        switchView($(this).attr('data-fda-view'));
+    });
+    $wrapper.find('#btn-fda-new-quick').off('click').on('click', function() {
+        switchView('form');
+    });
+    $wrapper.find('#btn-fda-refresh').off('click').on('click', function() {
+        load_fda_history($wrapper);
+    });
+
+    // Load station tanks, nozzles, suppliers, and director email
+    frappe.call({
+        method: "fuel_management.fuel_management.fuel_delivery_analysis.get_delivery_analysis_setup",
+        args: { station: station },
+        callback: function(r) {
+            if (!r.message) return;
+            window.FDA_STATE.tanks = r.message.tanks || [];
+            window.FDA_STATE.owner_email = r.message.owner_email || '';
+
+            let supOpts = (r.message.suppliers || []).map(s => `<option value="${frappe.utils.escape_html(s)}"></option>`).join('');
+            $wrapper.find('#fda-supplier-list').html(supOpts);
+
+            build_fda_tank_cards($wrapper);
+        }
+    });
+
+    // Save / Save & Email buttons
+    $wrapper.find('#btn-fda-save').off('click').on('click', function() {
+        submit_fda_form($wrapper, false, switchView);
+    });
+    $wrapper.find('#btn-fda-save-email').off('click').on('click', function() {
+        submit_fda_form($wrapper, true, switchView);
+    });
+
+    switchView('history');
+    load_fda_history($wrapper);
+}
+
+function build_fda_tank_cards($wrapper) {
+    let tanks = window.FDA_STATE.tanks || [];
+    if (!tanks.length) {
+        $wrapper.find('#fda-tanks-container').html('<div style="padding:1.5rem; text-align:center; color:#64748b; background:#fff; border-radius:12px; border:1px solid #e2e8f0;">No fuel tanks configured for this station.</div>');
+        return;
+    }
+
+    let html = '';
+    tanks.forEach((t, idx) => {
+        let nozzles = t.nozzles || [];
+        let nozzleHtml = '';
+        if (nozzles.length) {
+            let nzRows = nozzles.map((nz, nIdx) => `
+                <tr>
+                    <td style="padding:6px 8px; font-weight:700; color:#334155; font-size:0.8rem;">${frappe.utils.escape_html(nz.label)}</td>
+                    <td style="padding:5px 6px;">
+                        <input type="number" step="0.01" class="fda-nz-before" data-tank-idx="${idx}" data-nz-idx="${nIdx}" placeholder="0.00" style="width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:5px 8px; font-size:0.82rem; font-family:monospace;">
+                    </td>
+                    <td style="padding:5px 6px;">
+                        <input type="number" step="0.01" class="fda-nz-after" data-tank-idx="${idx}" data-nz-idx="${nIdx}" placeholder="0.00" style="width:100%; border:1px solid #cbd5e1; border-radius:6px; padding:5px 8px; font-size:0.82rem; font-family:monospace;">
+                    </td>
+                    <td style="padding:6px 8px; text-align:right; font-family:monospace; font-weight:700; color:#1d4ed8; font-size:0.84rem;" class="fda-nz-diff" data-tank-idx="${idx}" data-nz-idx="${nIdx}">0.00 L</td>
+                </tr>
+            `).join('');
+
+            nozzleHtml = `
+                <div style="margin-top:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:9px; padding:10px 12px;">
+                    <div style="font-size:0.74rem; font-weight:800; color:#475569; text-transform:uppercase; margin-bottom:6px; display:flex; justify-content:space-between;">
+                        <span>Pump Nozzle Meter Readings During Offload (Optional if pumps paused)</span>
+                        <span style="color:#1d4ed8;" class="fda-tank-sales-lbl" data-tank-idx="${idx}">Offload Sales: 0.00 L</span>
+                    </div>
+                    <table style="width:100%; border-collapse:collapse;">
+                        <thead>
+                            <tr style="font-size:0.7rem; color:#64748b; text-transform:uppercase; border-bottom:1px solid #e2e8f0;">
+                                <th style="padding:4px 8px; text-align:left;">Nozzle</th>
+                                <th style="padding:4px 6px; text-align:left;">Meter Before</th>
+                                <th style="padding:4px 6px; text-align:left;">Meter After</th>
+                                <th style="padding:4px 8px; text-align:right;">Dispensed (L)</th>
+                            </tr>
+                        </thead>
+                        <tbody>${nzRows}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        html += `
+            <div class="fda-tank-card inactive-tank" data-tank-idx="${idx}">
+                <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+                    <label style="display:flex; align-items:center; gap:9px; margin:0; cursor:pointer;">
+                        <input type="checkbox" class="fda-tank-check" data-tank-idx="${idx}" style="width:18px; height:18px; cursor:pointer;">
+                        <span style="font-size:1rem; font-weight:800; color:#0f172a;">${frappe.utils.escape_html(t.tank_name)}</span>
+                        <span style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; padding:2px 9px; border-radius:999px; font-size:0.74rem; font-weight:700;">${frappe.utils.escape_html(t.fuel_product || 'Fuel')}</span>
+                        ${t.capacity > 0 ? `<span style="font-size:0.75rem; color:#64748b;">Cap: ${t.capacity.toLocaleString('en-US')} L</span>` : ''}
+                    </label>
+                    <div class="fda-tank-var-pill" data-tank-idx="${idx}">
+                        <span class="fda-status-pill fda-st-normal">Not Selected</span>
+                    </div>
+                </div>
+
+                <div class="fda-tank-inputs" data-tank-idx="${idx}" style="display:none;">
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px;">
+                        <div>
+                            <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Invoiced / Ordered (L) *</label>
+                            <input type="number" step="0.01" class="fda-ordered" data-tank-idx="${idx}" placeholder="e.g. 10000" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.92rem; font-weight:700; font-family:monospace;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Dip Before Offload (L) *</label>
+                            <input type="number" step="0.01" class="fda-dip-before" data-tank-idx="${idx}" placeholder="e.g. 3200" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.92rem; font-weight:700; font-family:monospace;">
+                        </div>
+                        <div>
+                            <label style="display:block; font-size:0.72rem; font-weight:700; color:#475569; text-transform:uppercase; margin-bottom:4px;">Dip After Offload (L) *</label>
+                            <input type="number" step="0.01" class="fda-dip-after" data-tank-idx="${idx}" placeholder="e.g. 13050" style="width:100%; border:1px solid #cbd5e1; border-radius:8px; padding:8px 10px; font-size:0.92rem; font-weight:700; font-family:monospace;">
+                        </div>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:8px 12px; display:flex; flex-direction:column; justify-content:center;">
+                            <div style="font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase;">Dip Gain / Actual Recv</div>
+                            <div class="fda-tank-calc-lbl" data-tank-idx="${idx}" style="font-size:0.92rem; font-weight:800; color:#0f172a; font-family:monospace; margin-top:2px;">0.00 L / 0.00 L</div>
+                        </div>
+                    </div>
+                    ${nozzleHtml}
+                </div>
+            </div>
+        `;
+    });
+
+    $wrapper.find('#fda-tanks-container').html(html);
+
+    $wrapper.find('.fda-tank-check').off('change').on('change', function() {
+        let idx = $(this).attr('data-tank-idx');
+        let checked = $(this).is(':checked');
+        let $card = $wrapper.find(`.fda-tank-card[data-tank-idx="${idx}"]`);
+        let $inputs = $wrapper.find(`.fda-tank-inputs[data-tank-idx="${idx}"]`);
+        if (checked) {
+            $card.removeClass('inactive-tank').addClass('selected');
+            $inputs.slideDown(120);
+        } else {
+            $card.addClass('inactive-tank').removeClass('selected');
+            $inputs.slideUp(120);
+        }
+        recalc_fda_totals($wrapper);
+    });
+
+    $wrapper.find('.fda-ordered, .fda-dip-before, .fda-dip-after, .fda-nz-before, .fda-nz-after').off('input').on('input', function() {
+        recalc_fda_totals($wrapper);
+    });
+
+    recalc_fda_totals($wrapper);
+}
+
+function recalc_fda_totals($wrapper) {
+    let tanks = window.FDA_STATE.tanks || [];
+    let totOrd = 0, totDip = 0, totSales = 0, totActual = 0;
+
+    tanks.forEach((t, idx) => {
+        let checked = $wrapper.find(`.fda-tank-check[data-tank-idx="${idx}"]`).is(':checked');
+        let $pill = $wrapper.find(`.fda-tank-var-pill[data-tank-idx="${idx}"]`);
+        if (!checked) {
+            $pill.html('<span class="fda-status-pill" style="background:#f1f5f9; color:#64748b;">Not Selected</span>');
+            return;
+        }
+
+        let ord = parseFloat($wrapper.find(`.fda-ordered[data-tank-idx="${idx}"]`).val()) || 0;
+        let db = parseFloat($wrapper.find(`.fda-dip-before[data-tank-idx="${idx}"]`).val()) || 0;
+        let da = parseFloat($wrapper.find(`.fda-dip-after[data-tank-idx="${idx}"]`).val()) || 0;
+        let dipGain = da - db;
+
+        let tankSales = 0;
+        (t.nozzles || []).forEach((nz, nIdx) => {
+            let mb = parseFloat($wrapper.find(`.fda-nz-before[data-tank-idx="${idx}"][data-nz-idx="${nIdx}"]`).val()) || 0;
+            let ma = parseFloat($wrapper.find(`.fda-nz-after[data-tank-idx="${idx}"][data-nz-idx="${nIdx}"]`).val()) || 0;
+            let diff = (ma > 0 || mb > 0) ? Math.max(0, ma - mb) : 0;
+            tankSales += diff;
+            $wrapper.find(`.fda-nz-diff[data-tank-idx="${idx}"][data-nz-idx="${nIdx}"]`).text(`${diff.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+        });
+
+        $wrapper.find(`.fda-tank-sales-lbl[data-tank-idx="${idx}"]`).text(`Offload Sales: ${tankSales.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+
+        let actual = dipGain + tankSales;
+        let varL = actual - ord;
+        let varPct = ord > 0 ? (varL / ord) * 100 : 0;
+        let sign = varL > 0 ? '+' : '';
+
+        $wrapper.find(`.fda-tank-calc-lbl[data-tank-idx="${idx}"]`).text(
+            `${dipGain.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1})} L / ${actual.toLocaleString('en-US', {minimumFractionDigits:1, maximumFractionDigits:1})} L`
+        );
+
+        let cls = 'fda-st-normal';
+        if (ord > 0) {
+            if (varPct < -1.0) cls = 'fda-st-alert';
+            else if (varPct < -0.5) cls = 'fda-st-watch';
+            else if (varPct > 1.0) cls = 'fda-st-over';
+        }
+        $pill.html(`<span class="fda-status-pill ${cls}">Var: ${sign}${varL.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L (${sign}${varPct.toFixed(2)}%)</span>`);
+
+        totOrd += ord;
+        totDip += dipGain;
+        totSales += tankSales;
+        totActual += actual;
+    });
+
+    let netVar = totActual - totOrd;
+    let netPct = totOrd > 0 ? (netVar / totOrd) * 100 : 0;
+    let sign = netVar > 0 ? '+' : '';
+    let varColor = netVar < 0 ? '#f87171' : '#34d399';
+
+    $wrapper.find('#fda-sum-ordered').text(`${totOrd.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+    $wrapper.find('#fda-sum-dip').text(`${totDip.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+    $wrapper.find('#fda-sum-sales').text(`${totSales.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+    $wrapper.find('#fda-sum-actual').text(`${totActual.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+    $wrapper.find('#fda-sum-variance').css('color', varColor).text(`${sign}${netVar.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L (${sign}${netPct.toFixed(2)}%)`);
+}
+
+function submit_fda_form($wrapper, openEmailAfter, switchView) {
+    let station = window.FDA_STATE.station;
+    if (!station) {
+        frappe.msgprint("Please select a Fuel Station first.");
+        return;
+    }
+
+    let selectedTanks = [];
+    (window.FDA_STATE.tanks || []).forEach((t, idx) => {
+        if (!$wrapper.find(`.fda-tank-check[data-tank-idx="${idx}"]`).is(':checked')) return;
+        let ord = parseFloat($wrapper.find(`.fda-ordered[data-tank-idx="${idx}"]`).val()) || 0;
+        let db = parseFloat($wrapper.find(`.fda-dip-before[data-tank-idx="${idx}"]`).val()) || 0;
+        let da = parseFloat($wrapper.find(`.fda-dip-after[data-tank-idx="${idx}"]`).val()) || 0;
+
+        let nzList = [];
+        (t.nozzles || []).forEach((nz, nIdx) => {
+            let mb = parseFloat($wrapper.find(`.fda-nz-before[data-tank-idx="${idx}"][data-nz-idx="${nIdx}"]`).val()) || 0;
+            let ma = parseFloat($wrapper.find(`.fda-nz-after[data-tank-idx="${idx}"][data-nz-idx="${nIdx}"]`).val()) || 0;
+            nzList.push({
+                nozzle: nz.nozzle,
+                label: nz.label,
+                meter_before: mb,
+                meter_after: ma
+            });
+        });
+
+        selectedTanks.push({
+            tank: t.tank,
+            tank_name: t.tank_name,
+            fuel_product: t.fuel_product,
+            ordered_litres: ord,
+            dip_before: db,
+            dip_after: da,
+            nozzles: nzList
+        });
+    });
+
+    if (!selectedTanks.length) {
+        frappe.msgprint("Please check at least one Fuel Tank and enter its Ordered & Dip readings.");
+        return;
+    }
+
+    let payload = {
+        station: station,
+        shift: (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.name) || null,
+        delivery_date: $wrapper.find('#fda-date').val() || frappe.datetime.get_today(),
+        offload_start_time: $wrapper.find('#fda-start-time').val() || '',
+        offload_end_time: $wrapper.find('#fda-end-time').val() || '',
+        supplier: $wrapper.find('#fda-supplier').val() || '',
+        delivery_note_no: $wrapper.find('#fda-delivery-note').val() || '',
+        truck_reg: $wrapper.find('#fda-truck-reg').val() || '',
+        driver_name: $wrapper.find('#fda-driver').val() || '',
+        remarks: $wrapper.find('#fda-remarks').val() || '',
+        tanks: selectedTanks
+    };
+
+    let $btn = openEmailAfter ? $wrapper.find('#btn-fda-save-email') : $wrapper.find('#btn-fda-save');
+    let origTxt = $btn.text();
+    $btn.prop('disabled', true).text('Saving...');
+
+    frappe.call({
+        method: "fuel_management.fuel_management.fuel_delivery_analysis.save_fuel_delivery_analysis",
+        args: { payload: JSON.stringify(payload) },
+        callback: function(r) {
+            $btn.prop('disabled', false).text(origTxt);
+            if (r.message && r.message.status === 'success') {
+                frappe.show_alert({ message: `Saved Delivery Analysis ${r.message.name}!`, indicator: 'green' });
+                // Reset form inputs
+                $wrapper.find('#fda-delivery-note, #fda-truck-reg, #fda-driver, #fda-remarks').val('');
+                build_fda_tank_cards($wrapper);
+                load_fda_history($wrapper);
+                if (typeof switchView === 'function') switchView('history');
+                if (openEmailAfter && r.message.record) {
+                    open_fda_email_dialog($wrapper, r.message.record);
+                }
+            }
+        },
+        error: function() {
+            $btn.prop('disabled', false).text(origTxt);
+        }
+    });
+}
+
+function load_fda_history($wrapper) {
+    let station = window.FDA_STATE.station;
+    let from_d = $wrapper.find('#fda-filter-from').val() || null;
+    let to_d = $wrapper.find('#fda-filter-to').val() || null;
+
+    $wrapper.find('#fda-history-tbody').html('<tr><td colspan="10" style="text-align:center; padding:2rem; color:#64748b;">Loading delivery analyses...</td></tr>');
+
+    frappe.call({
+        method: "fuel_management.fuel_management.fuel_delivery_analysis.get_fuel_delivery_analyses",
+        args: { station: station, from_date: from_d, to_date: to_d },
+        callback: function(r) {
+            let rows = r.message || [];
+            window.FDA_STATE.records = rows;
+
+            let totOrd = 0, totRecv = 0, totVar = 0;
+            rows.forEach(row => {
+                totOrd += parseFloat(row.total_ordered_litres || 0);
+                totRecv += parseFloat(row.total_actual_received || 0);
+                totVar += parseFloat(row.total_variance_litres || 0);
+            });
+
+            $wrapper.find('#fda-kpi-count').text(rows.length);
+            $wrapper.find('#fda-kpi-ordered').text(`${totOrd.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+            $wrapper.find('#fda-kpi-received').text(`${totRecv.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+            let vSign = totVar > 0 ? '+' : '';
+            $wrapper.find('#fda-kpi-variance')
+                .css('color', totVar < 0 ? '#dc2626' : '#047857')
+                .text(`${vSign}${totVar.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L`);
+
+            if (!rows.length) {
+                $wrapper.find('#fda-history-tbody').html('<tr><td colspan="10" style="text-align:center; padding:2.5rem; color:#94a3b8;">No Fuel Delivery Analyses logged yet. Click <b>+ New Analysis</b> to record a tanker offload.</td></tr>');
+                return;
+            }
+
+            let html = '';
+            rows.forEach((row, idx) => {
+                let prods = (row.tanks || []).map(t => t.fuel_product || t.tank_name).filter(Boolean).join(', ') || '--';
+                let v = parseFloat(row.total_variance_litres || 0);
+                let vp = parseFloat(row.overall_variance_pct || 0);
+                let sgn = v > 0 ? '+' : '';
+                let vCol = v < 0 ? '#dc2626' : '#047857';
+
+                let stCls = 'fda-st-normal';
+                if (row.variance_status === 'Shortage Alert') stCls = 'fda-st-alert';
+                else if (row.variance_status === 'Watchlist') stCls = 'fda-st-watch';
+                else if (row.variance_status === 'Overage') stCls = 'fda-st-over';
+
+                let emailBadge = row.email_sent
+                    ? `<span style="background:#dcfce7; color:#047857; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700;" title="Sent to ${frappe.utils.escape_html(row.email_sent_to)}">Sent</span>`
+                    : `<span style="background:#f1f5f9; color:#64748b; padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700;">Not Sent</span>`;
+
+                html += `
+                    <tr style="border-bottom:1px solid #f1f5f9;">
+                        <td style="padding:10px 12px; white-space:nowrap; font-weight:600;">${frappe.datetime.str_to_user(row.delivery_date)}</td>
+                        <td style="padding:10px 12px;">
+                            <div style="font-family:monospace; font-weight:700; color:#1e3a8a; font-size:0.8rem;">${frappe.utils.escape_html(row.name)}</div>
+                            ${row.delivery_note_no ? `<div style="font-size:0.74rem; color:#64748b;">DN: ${frappe.utils.escape_html(row.delivery_note_no)}</div>` : ''}
+                        </td>
+                        <td style="padding:10px 12px;">
+                            <div style="font-weight:700; color:#0f172a;">${frappe.utils.escape_html(row.supplier || '--')}</div>
+                            ${row.truck_reg ? `<div style="font-size:0.74rem; color:#64748b;">${frappe.utils.escape_html(row.truck_reg)}</div>` : ''}
+                        </td>
+                        <td style="padding:10px 12px; font-weight:600; color:#334155;">${frappe.utils.escape_html(prods)}</td>
+                        <td style="padding:10px 12px; text-align:right; font-family:monospace; font-weight:600;">${parseFloat(row.total_ordered_litres || 0).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                        <td style="padding:10px 12px; text-align:right; font-family:monospace; font-weight:700; color:#1d4ed8;">${parseFloat(row.total_actual_received || 0).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})}</td>
+                        <td style="padding:10px 12px; text-align:right; font-family:monospace; font-weight:800; color:${vCol}; white-space:nowrap;">${sgn}${v.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2})} L <span style="font-size:0.74rem;">(${sgn}${vp.toFixed(2)}%)</span></td>
+                        <td style="padding:10px 12px; text-align:center;"><span class="fda-status-pill ${stCls}">${frappe.utils.escape_html(row.variance_status)}</span></td>
+                        <td style="padding:10px 12px; text-align:center;">${emailBadge}</td>
+                        <td style="padding:10px 12px; text-align:center; white-space:nowrap;">
+                            <button type="button" class="btn-fda-view" data-idx="${idx}" style="padding:4px 9px; font-size:0.74rem; font-weight:700; border-radius:6px; background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; cursor:pointer; margin-right:4px;">View</button>
+                            <button type="button" class="btn-fda-email" data-idx="${idx}" style="padding:4px 9px; font-size:0.74rem; font-weight:700; border-radius:6px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; cursor:pointer; margin-right:4px;">Email</button>
+                            <button type="button" class="btn-fda-del" data-name="${row.name}" style="padding:4px 9px; font-size:0.74rem; font-weight:700; border-radius:6px; background:#fef2f2; color:#dc2626; border:1px solid #fecaca; cursor:pointer;">Del</button>
+                        </td>
+                    </tr>
+                `;
+            });
+            $wrapper.find('#fda-history-tbody').html(html);
+
+            $wrapper.find('.btn-fda-view').off('click').on('click', function() {
+                let rec = window.FDA_STATE.records[parseInt($(this).attr('data-idx'), 10)];
+                if (rec) open_fda_view_dialog($wrapper, rec);
+            });
+            $wrapper.find('.btn-fda-email').off('click').on('click', function() {
+                let rec = window.FDA_STATE.records[parseInt($(this).attr('data-idx'), 10)];
+                if (rec) open_fda_email_dialog($wrapper, rec);
+            });
+            $wrapper.find('.btn-fda-del').off('click').on('click', function() {
+                let name = $(this).attr('data-name');
+                frappe.confirm(`Delete Fuel Delivery Analysis <b>${frappe.utils.escape_html(name)}</b>?`, function() {
+                    frappe.call({
+                        method: "fuel_management.fuel_management.fuel_delivery_analysis.delete_fuel_delivery_analysis",
+                        args: { name: name },
+                        callback: function() {
+                            frappe.show_alert({ message: `Deleted ${name}`, indicator: 'green' });
+                            load_fda_history($wrapper);
+                        }
+                    });
+                });
+            });
+        }
+    });
+}
+
+function open_fda_view_dialog($wrapper, rec) {
+    let tankRows = (rec.tanks || []).map(t => {
+        let v = parseFloat(t.variance_litres || 0);
+        let sgn = v > 0 ? '+' : '';
+        let col = v < 0 ? '#dc2626' : '#047857';
+        return `
+            <tr>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; font-weight:700;">${frappe.utils.escape_html(t.tank_name || t.tank)}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0;">${frappe.utils.escape_html(t.fuel_product || '')}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace;">${parseFloat(t.ordered_litres || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace;">${parseFloat(t.dip_before || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace;">${parseFloat(t.dip_after || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace;">${parseFloat(t.dip_gain || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace; color:#1d4ed8;">${parseFloat(t.sales_during_offload || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace; font-weight:700;">${parseFloat(t.actual_received || 0).toLocaleString('en-US', {minimumFractionDigits:2})}</td>
+                <td style="padding:7px 9px; border:1px solid #e2e8f0; text-align:right; font-family:monospace; font-weight:800; color:${col};">${sgn}${v.toLocaleString('en-US', {minimumFractionDigits:2})} (${sgn}${parseFloat(t.variance_pct || 0).toFixed(2)}%)</td>
+            </tr>
+        `;
+    }).join('');
+
+    let html = `
+        <div style="font-size:12.5px; color:#0f172a;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:14px;">
+                <div><b>Station:</b> ${frappe.utils.escape_html(rec.station)}</div>
+                <div><b>Date:</b> ${frappe.datetime.str_to_user(rec.delivery_date)} ${rec.offload_start_time ? `(${frappe.utils.escape_html(rec.offload_start_time)} - ${frappe.utils.escape_html(rec.offload_end_time || '--')})` : ''}</div>
+                <div><b>Supplier:</b> ${frappe.utils.escape_html(rec.supplier || '--')}</div>
+                <div><b>Delivery Note:</b> ${frappe.utils.escape_html(rec.delivery_note_no || '--')}</div>
+                <div><b>Tanker Plate:</b> ${frappe.utils.escape_html(rec.truck_reg || '--')}</div>
+                <div><b>Driver:</b> ${frappe.utils.escape_html(rec.driver_name || '--')}</div>
+            </div>
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:12px;">
+                    <thead>
+                        <tr style="background:#0f172a; color:#fff; font-size:10.5px; text-transform:uppercase;">
+                            <th style="padding:7px 9px; text-align:left;">Tank</th>
+                            <th style="padding:7px 9px; text-align:left;">Product</th>
+                            <th style="padding:7px 9px; text-align:right;">Ordered</th>
+                            <th style="padding:7px 9px; text-align:right;">Dip Before</th>
+                            <th style="padding:7px 9px; text-align:right;">Dip After</th>
+                            <th style="padding:7px 9px; text-align:right;">Dip Gain</th>
+                            <th style="padding:7px 9px; text-align:right;">Offload Sales</th>
+                            <th style="padding:7px 9px; text-align:right;">Actual Recv</th>
+                            <th style="padding:7px 9px; text-align:right;">Variance</th>
+                        </tr>
+                    </thead>
+                    <tbody>${tankRows}</tbody>
+                </table>
+            </div>
+            ${rec.remarks ? `<div style="margin-top:12px; padding:10px; background:#eff6ff; border-radius:6px;"><b>Remarks:</b> ${frappe.utils.escape_html(rec.remarks)}</div>` : ''}
+        </div>
+    `;
+
+    let d = new frappe.ui.Dialog({
+        title: `Fuel Delivery Analysis — ${rec.name}`,
+        size: 'extra-large',
+        fields: [{ fieldtype: 'HTML', options: html }],
+        primary_action_label: 'Email Report to Directors',
+        primary_action: function() {
+            d.hide();
+            open_fda_email_dialog($wrapper, rec);
+        }
+    });
+    d.show();
+}
+
+
+function open_fda_email_dialog($wrapper, rec) {
+    let defaultEmails = rec.email_sent_to || window.FDA_STATE.owner_email || '';
+    let v = parseFloat(rec.total_variance_litres || 0);
+    let sgn = v > 0 ? '+' : '';
+
+    let d = new frappe.ui.Dialog({
+        title: `Email Delivery Analysis Report — ${rec.name}`,
+        fields: [
+            {
+                fieldtype: 'HTML',
+                options: `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; font-size:12.5px; margin-bottom:8px;">
+                    <b>${frappe.utils.escape_html(rec.station)}</b> &bull; ${frappe.datetime.str_to_user(rec.delivery_date)}<br>
+                    Ordered: <b>${parseFloat(rec.total_ordered_litres || 0).toLocaleString('en-US', {minimumFractionDigits:2})} L</b> &bull;
+                    Received: <b>${parseFloat(rec.total_actual_received || 0).toLocaleString('en-US', {minimumFractionDigits:2})} L</b> &bull;
+                    Variance: <b style="color:${v < 0 ? '#dc2626' : '#047857'};">${sgn}${v.toLocaleString('en-US', {minimumFractionDigits:2})} L (${sgn}${parseFloat(rec.overall_variance_pct || 0).toFixed(2)}%)</b>
+                </div>`
+            },
+            {
+                fieldname: 'recipients',
+                label: 'Director / Recipient Email(s) (comma-separated)',
+                fieldtype: 'Data',
+                default: defaultEmails,
+                reqd: 1,
+                placeholder: 'e.g. brimaxcom@gmail.com, director@company.co.ke'
+            }
+        ],
+        primary_action_label: 'Send Report Now',
+        primary_action: function(values) {
+            d.disable_primary_action();
+            frappe.call({
+                method: "fuel_management.fuel_management.fuel_delivery_analysis.email_fuel_delivery_analysis",
+                args: { name: rec.name, recipients: values.recipients },
+                callback: function(r) {
+                    d.enable_primary_action();
+                    if (r.message && r.message.status === 'success') {
+                        frappe.show_alert({ message: r.message.message, indicator: 'green' }, 7);
+                        d.hide();
+                        load_fda_history($wrapper);
+                    }
+                },
+                error: function() {
+                    d.enable_primary_action();
+                }
+            });
+        }
+    });
+    d.show();
+}
+
+// =========================================================
+// SHIFT MAIN CASH A/C MODULE (Optional via Station Global Settings)
+// =========================================================
+function init_main_cash_module($wrapper) {
+    if (!$wrapper || !$wrapper.length) $wrapper = $('#spa-layout-container');
+    if (!$wrapper.length) return;
+
+    const fmtKES = (val) => 'KES ' + Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    // Initialize default date range (last 14 days) if empty
+    let todayStr = frappe.datetime.nowdate();
+    if (!$wrapper.find('#mc-to-date').val()) {
+        $wrapper.find('#mc-to-date').val(todayStr);
+    }
+    if (!$wrapper.find('#mc-from-date').val()) {
+        $wrapper.find('#mc-from-date').val(frappe.datetime.add_days(todayStr, -14));
+    }
+
+    let load_main_cash = function() {
+        let station = (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.station)
+            || $wrapper.find('#navbar-select-station').val()
+            || $wrapper.find('#select-station').val()
+            || frappe.defaults.get_user_default('station')
+            || '';
+        if (!station) {
+            $wrapper.find('#mc-ledger-tbody').html('<tr><td colspan="6" style="text-align:center; padding:2rem; color:#94a3b8;">Please select a station first.</td></tr>');
+            return;
+        }
+        let from_date = $wrapper.find('#mc-from-date').val() || '';
+        let to_date = $wrapper.find('#mc-to-date').val() || '';
+
+        $wrapper.find('#mc-ledger-tbody').html('<tr><td colspan="6" style="text-align:center; padding:2rem; color:#64748b;">Loading Shift Main Cash ledger...</td></tr>');
+
+        frappe.call({
+            method: 'fuel_management.fuel_management.api.get_station_main_cash_ledger',
+            args: { station: station, from_date: from_date, to_date: to_date },
+            callback: function(r) {
+                let d = r.message || {};
+                window._MC_LAST_DATA = d;
+                $wrapper.find('#mc-account-badge').text(d.account || 'Not Configured');
+                $wrapper.find('#mc-subtitle').text(
+                    d.account
+                        ? `${d.station} • Showing ledger from ${d.from_date} to ${d.to_date}`
+                        : (d.message || 'No Main Cash Account configured on this Fuel Station.')
+                );
+                $wrapper.find('#mc-kpi-current').text(fmtKES(d.current_balance));
+                $wrapper.find('#mc-kpi-opening').text(fmtKES(d.opening_balance));
+                $wrapper.find('#mc-kpi-in').text(fmtKES(d.period_in));
+                $wrapper.find('#mc-kpi-out').text(fmtKES(d.period_out));
+                render_mc_rows(d);
+            }
+        });
+    };
+
+    let render_mc_rows = function(d) {
+        let q = ($wrapper.find('#mc-search-input').val() || '').trim().toLowerCase();
+        let entries = d.entries || [];
+        if (q) {
+            entries = entries.filter(e =>
+                (e.voucher_no || '').toLowerCase().includes(q) ||
+                (e.description || '').toLowerCase().includes(q) ||
+                (e.posting_date || '').toLowerCase().includes(q)
+            );
+        }
+
+        let html = `
+            <tr style="background:#f8fafc; font-weight:700;">
+                <td colspan="5" style="color:#475569;">Opening Balance (B/F prior to ${frappe.utils.escape_html(d.from_date || '')})</td>
+                <td style="text-align:right; font-family:monospace; color:#1e293b;">${fmtKES(d.opening_balance)}</td>
+            </tr>
+        `;
+
+        if (!entries.length) {
+            html += `<tr><td colspan="6" style="text-align:center; padding:1.75rem; color:#94a3b8;">No cash transactions found for this period.</td></tr>`;
+        } else {
+            entries.forEach(e => {
+                let drHtml = e.debit > 0 ? `<span style="color:#15803d; font-weight:700;">+${fmtKES(e.debit)}</span>` : '<span style="color:#cbd5e1;">—</span>';
+                let crHtml = e.credit > 0 ? `<span style="color:#dc2626; font-weight:700;">-${fmtKES(e.credit)}</span>` : '<span style="color:#cbd5e1;">—</span>';
+                html += `
+                    <tr>
+                        <td style="font-family:monospace; font-weight:600; color:#334155;">${frappe.utils.escape_html(e.posting_date || '')}</td>
+                        <td style="font-family:monospace; font-size:0.8rem; color:#4f46e5; font-weight:600;">${frappe.utils.escape_html(e.voucher_no || '')}</td>
+                        <td style="color:#1e293b; font-size:0.84rem;">${frappe.utils.escape_html(e.description || '')}</td>
+                        <td style="text-align:right; font-family:monospace;">${drHtml}</td>
+                        <td style="text-align:right; font-family:monospace;">${crHtml}</td>
+                        <td style="text-align:right; font-family:monospace; font-weight:700; color:#0f172a;">${fmtKES(e.balance)}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        html += `
+            <tr style="background:#eef2ff; font-weight:800; border-top:2px solid #c7d2fe;">
+                <td colspan="3" style="color:#312e81;">CLOSING BALANCE (PERIOD END)</td>
+                <td style="text-align:right; font-family:monospace; color:#15803d;">+${fmtKES(d.period_in)}</td>
+                <td style="text-align:right; font-family:monospace; color:#dc2626;">-${fmtKES(d.period_out)}</td>
+                <td style="text-align:right; font-family:monospace; color:#312e81;">${fmtKES(d.closing_balance)}</td>
+            </tr>
+        `;
+        $wrapper.find('#mc-ledger-tbody').html(html);
+    };
+
+    $wrapper.find('#btn-mc-filter').off('click.mc').on('click.mc', load_main_cash);
+    $wrapper.find('#mc-search-input').off('input.mc').on('input.mc', function() {
+        if (window._MC_LAST_DATA) render_mc_rows(window._MC_LAST_DATA);
+    });
+    $wrapper.find('.mc-preset-btn').off('click.mc').on('click.mc', function() {
+        $wrapper.find('.mc-preset-btn').removeClass('active').css({ background: '#f8fafc', color: '#334155', 'border-color': '#cbd5e1', 'font-weight': 600 });
+        $(this).addClass('active').css({ background: '#e0e7ff', color: '#3730a3', 'border-color': '#c7d2fe', 'font-weight': 700 });
+        let preset = $(this).attr('data-days');
+        let today = frappe.datetime.nowdate();
+        $wrapper.find('#mc-to-date').val(today);
+        if (preset === '7') {
+            $wrapper.find('#mc-from-date').val(frappe.datetime.add_days(today, -7));
+        } else if (preset === '14') {
+            $wrapper.find('#mc-from-date').val(frappe.datetime.add_days(today, -14));
+        } else if (preset === 'month') {
+            $wrapper.find('#mc-from-date').val(today.substring(0, 8) + '01');
+        } else if (preset === 'all') {
+            $wrapper.find('#mc-from-date').val('2025-01-01');
+        }
+        load_main_cash();
+    });
+
+    $wrapper.find('#btn-mc-new-transfer').off('click.mc').on('click.mc', function() {
+        $wrapper.find('#nav-cash-transfers').click();
+        setTimeout(() => {
+            $wrapper.find('#tab-cash-transfers .seg-btn[data-view="entry"]').click();
+        }, 120);
+    });
+
+    $wrapper.find('#nav-main-cash').off('click.mc').on('click.mc', function() {
+        load_main_cash();
+    });
+
+    // If user is currently on tab-main-cash, load immediately
+    if ($wrapper.find('#tab-main-cash').hasClass('active')) {
+        load_main_cash();
+    }
+}
+window.init_main_cash_module = init_main_cash_module;
+
+
 
 

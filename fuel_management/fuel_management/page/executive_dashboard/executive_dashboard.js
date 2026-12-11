@@ -2629,6 +2629,154 @@ window.view_customer_statement = function(customerId) {
     window.load_customer_statement();
 };
 
+window.open_direct_customer_payment_modal = function() {
+    const $w = $(window.DEBTORS_STATE.wrapper || document);
+    const preselectedCust = $w.find('#stmt-customer-select').val() || window.DEBTORS_STATE.selected_customer_id || '';
+    const preselectedStn = $w.find('#exec-global-station-select').val() || $w.find('#exec-header-station-select').val() || '';
+
+    frappe.call({
+        method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.get_direct_payment_form_options",
+        freeze: true,
+        freeze_message: "Loading accounts & customers...",
+        callback: function(r) {
+            if (!r.message) return;
+            const opts = r.message;
+            const customers = opts.customers || [];
+            const stations = opts.stations || [];
+            const accounts = opts.accounts || [];
+
+            const custMap = {};
+            const custOptions = customers.map(c => {
+                custMap[c.name] = c;
+                const label = (c.customer_name && c.customer_name !== c.name) ? `${c.customer_name} (${c.name})` : c.name;
+                return { label: label, value: c.name };
+            });
+            const accOptions = accounts.map(a => ({
+                label: `${a.account_name || a.name} (${a.account_type})`,
+                value: a.name
+            }));
+
+            let defaultStation = preselectedStn;
+            if (!defaultStation && preselectedCust && custMap[preselectedCust] && custMap[preselectedCust].station) {
+                defaultStation = custMap[preselectedCust].station;
+            }
+            if (!defaultStation && stations.length) {
+                defaultStation = stations[0];
+            }
+
+            const d = new frappe.ui.Dialog({
+                title: "Record Direct / Backdated Customer Payment",
+                fields: [
+                    {
+                        fieldtype: "HTML",
+                        options: `<div style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:9px 12px; border-radius:8px; font-size:12px; margin-bottom:6px;">
+                            Posts directly to the selected <b>Bank / Cash / M-Pesa account</b> on the exact payment date and tags the chosen <b>Station</b> without affecting any shift.
+                        </div>`
+                    },
+                    {
+                        fieldname: "customer",
+                        label: "Customer",
+                        fieldtype: "Select",
+                        options: custOptions,
+                        default: preselectedCust,
+                        reqd: 1,
+                        onchange: function() {
+                            const cid = d.get_value("customer");
+                            if (cid && custMap[cid] && custMap[cid].station && !preselectedStn) {
+                                d.set_value("station", custMap[cid].station);
+                            }
+                        }
+                    },
+                    {
+                        fieldname: "station",
+                        label: "Station",
+                        fieldtype: "Select",
+                        options: stations,
+                        default: defaultStation,
+                        reqd: 1
+                    },
+                    {
+                        fieldtype: "Column Break"
+                    },
+                    {
+                        fieldname: "posting_date",
+                        label: "Payment Date (Backdate Supported)",
+                        fieldtype: "Date",
+                        default: frappe.datetime.get_today(),
+                        reqd: 1
+                    },
+                    {
+                        fieldname: "deposit_account",
+                        label: "Deposit Account (Bank / M-Pesa / Cash)",
+                        fieldtype: "Select",
+                        options: accOptions,
+                        reqd: 1
+                    },
+                    {
+                        fieldtype: "Section Break"
+                    },
+                    {
+                        fieldname: "amount",
+                        label: "Amount Received (KES)",
+                        fieldtype: "Currency",
+                        reqd: 1
+                    },
+                    {
+                        fieldtype: "Column Break"
+                    },
+                    {
+                        fieldname: "reference_no",
+                        label: "Reference / M-Pesa / Bank Slip No.",
+                        fieldtype: "Data",
+                        placeholder: "e.g. QK8912KL or Bank Slip #"
+                    },
+                    {
+                        fieldtype: "Section Break"
+                    },
+                    {
+                        fieldname: "remarks",
+                        label: "Remarks / Notes (Optional)",
+                        fieldtype: "Small Text",
+                        placeholder: "Optional details about this payment..."
+                    }
+                ],
+                primary_action_label: "Post Direct Payment",
+                primary_action: function(values) {
+                    if (!values.amount || parseFloat(values.amount) <= 0) {
+                        frappe.msgprint("Please enter a valid payment amount greater than 0.");
+                        return;
+                    }
+                    d.disable_primary_action();
+                    frappe.call({
+                        method: "fuel_management.fuel_management.page.executive_dashboard.executive_dashboard.record_direct_customer_payment",
+                        args: values,
+                        callback: function(res) {
+                            d.enable_primary_action();
+                            if (res.message && res.message.status === "success") {
+                                frappe.show_alert({
+                                    message: res.message.message || "Direct payment posted!",
+                                    indicator: "green"
+                                }, 7);
+                                d.hide();
+                                if (typeof window.load_debtors_data === "function") {
+                                    window.load_debtors_data();
+                                }
+                                if (typeof window.load_customer_statement === "function" && $w.find('#stmt-customer-select').val()) {
+                                    window.load_customer_statement();
+                                }
+                            }
+                        },
+                        error: function() {
+                            d.enable_primary_action();
+                        }
+                    });
+                }
+            });
+            d.show();
+        }
+    });
+};
+
 /* --- 1. BALANCES LOGIC --- */
 
 window.load_debtors_data = function(callback) {
@@ -4051,8 +4199,13 @@ function fetch_inventory_report($wrapper) {
                 
                 let unique_items = [];
                 let item_opts = '';
+                let mobItems = [];
+                let mobCats = [];
+                let totalBalance = 0, lowCount = 0, outCount = 0;
                 
                 sort_stock_groups(Object.keys(data)).forEach(group => {
+                    let grpItems = sort_stock_items(data[group]);
+                    mobCats.push({ key: group, count: grpItems.length });
                     // Group Header
                     html += `
                         <tr class="row-group-header">
@@ -4060,12 +4213,33 @@ function fetch_inventory_report($wrapper) {
                         </tr>
                     `;
                     
-                    sort_stock_items(data[group]).forEach(row => {
+                    grpItems.forEach(row => {
                         if(!unique_items.includes(row.item_code) && row.item_group !== 'FUEL') {
                             unique_items.push(row.item_code);
                             item_opts += `<option data-value="${row.item_code}" value="${row.item_name} (${row.item_code})"></option>`;
                         }
                         
+                        let cl_st = parseFloat(row.cl_store || 0);
+                        let cl_fc = parseFloat(row.cl_forecourt || 0);
+                        let cl_t = parseFloat(row.cl_total || 0);
+                        totalBalance += cl_t;
+                        if (cl_t > 0 && cl_t <= 5) lowCount++;
+                        if (cl_t <= 0) outCount++;
+
+                        mobItems.push({
+                            group: group,
+                            item_name: row.item_name || row.item_code || '',
+                            item_code: row.item_code || '',
+                            op_total: parseFloat(row.op_total || 0),
+                            purchases: parseFloat(row.purchases || 0),
+                            sales: parseFloat(row.sales || 0),
+                            borrowed_in: parseFloat(row.borrowed_in || 0),
+                            borrowed_out: parseFloat(row.borrowed_out || 0),
+                            cl_store: cl_st,
+                            cl_forecourt: cl_fc,
+                            cl_total: cl_t
+                        });
+
                         let cl_store_cls = (row.cl_store < 0) ? 'negative-val' : '';
                         let cl_fc_cls = (row.cl_forecourt < 0) ? 'negative-val' : '';
                         let cl_tot_cls = (row.cl_total < 0) ? 'negative-val' : '';
@@ -4095,14 +4269,138 @@ function fetch_inventory_report($wrapper) {
                 if ($wrapper.find('#stock-transfer-item-list').children().length === 0) {
                     $wrapper.find('#stock-transfer-item-list').html(item_opts);
                 }
+
+                render_exec_inv_mobile($wrapper, mobItems, mobCats, totalBalance, lowCount, outCount, fromDate, toDate);
                 
             } else {
                 html = '<tr><td colspan="10" class="text-center" style="color: #64748b; padding: 2rem;">No inventory data found for this period.</td></tr>';
+                render_exec_inv_mobile($wrapper, [], [], 0, 0, 0, fromDate, toDate);
             }
             
             $wrapper.find('#list-inventory-status').html(html);
         }
     });
+}
+
+function render_exec_inv_mobile($wrapper, items, cats, totalBalance, lowCount, outCount, fromDate, toDate) {
+    $wrapper.find('#exec-inv-mob-balance').text((totalBalance || 0).toLocaleString('en-US'));
+    $wrapper.find('#exec-inv-mob-low').text((lowCount || 0).toLocaleString('en-US'));
+    $wrapper.find('#exec-inv-mob-out').text((outCount || 0).toLocaleString('en-US'));
+    if (fromDate) $wrapper.find('#exec-inv-mob-from').val(fromDate);
+    if (toDate) $wrapper.find('#exec-inv-mob-to').val(toDate);
+
+    // Sync Station dropdown options from desktop selector
+    let $deskSt = $wrapper.find('#inventory-station-select');
+    let $mobSt = $wrapper.find('#exec-inv-mob-station');
+    if ($deskSt.length && $mobSt.length) {
+        $mobSt.html($deskSt.html());
+        $mobSt.val($deskSt.val());
+    }
+
+    let toTitle = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    let activeCat = $wrapper.data('exec_mob_cat') || 'all';
+
+    let catHtml = `<button type="button" class="exec-inv-mob-cat-pill ${activeCat === 'all' ? 'active' : ''}" data-mob-cat="all">All ${items.length}</button>`;
+    (cats || []).forEach(c => {
+        let esc = frappe.utils.escape_html(c.key);
+        catHtml += `<button type="button" class="exec-inv-mob-cat-pill ${activeCat === c.key ? 'active' : ''}" data-mob-cat="${esc}">${frappe.utils.escape_html(toTitle(c.key))} ${c.count}</button>`;
+    });
+    $wrapper.find('#exec-inv-mob-cats').html(catHtml);
+
+    let paintCards = function() {
+        let q = ($wrapper.find('#exec-inv-mob-search').val() || '').trim().toLowerCase();
+        let curCat = $wrapper.data('exec_mob_cat') || 'all';
+        let curStatus = $wrapper.data('exec_mob_status') || 'all';
+
+        let filtered = (items || []).filter(it => {
+            if (curCat !== 'all' && it.group !== curCat) return false;
+            if (curStatus === 'low' && !(it.cl_total > 0 && it.cl_total <= 5)) return false;
+            if (curStatus === 'out' && !(it.cl_total <= 0)) return false;
+            if (q && !(it.item_name.toLowerCase().includes(q) || it.item_code.toLowerCase().includes(q))) return false;
+            return true;
+        });
+
+        if (!filtered.length) {
+            $wrapper.find('#exec-inv-mob-list').html('<div style="text-align:center; color:#64748b; padding:2rem; background:#fff; border-radius:14px; border:1px solid #e2e8f0; font-size:0.88rem;">No matching products found.</div>');
+            return;
+        }
+
+        let cardHtml = '';
+        filtered.forEach(it => {
+            let badgeCls = 'in-stock';
+            let badgeTxt = 'In stock';
+            if (it.cl_total <= 0) {
+                badgeCls = 'out';
+                badgeTxt = 'Out';
+            } else if (it.cl_total <= 5) {
+                badgeCls = 'low';
+                badgeTxt = 'Low';
+            }
+            cardHtml += `
+                <div class="exec-inv-mob-card">
+                    <div class="exec-inv-mob-card-main">
+                        <div style="min-width:0;">
+                            <div class="exec-inv-mob-card-name">${frappe.utils.escape_html(it.item_name)}</div>
+                            <div class="exec-inv-mob-card-split">Store ${it.cl_store.toLocaleString('en-US')} &middot; Forecourt ${it.cl_forecourt.toLocaleString('en-US')}</div>
+                        </div>
+                        <div class="exec-inv-mob-card-right">
+                            <div class="exec-inv-mob-card-qty">${it.cl_total.toLocaleString('en-US')}</div>
+                            <span class="exec-inv-mob-badge ${badgeCls}">${badgeTxt}</span>
+                        </div>
+                    </div>
+                    <div class="exec-inv-mob-card-extra">
+                        <span>Open: <b>${it.op_total.toLocaleString('en-US')}</b></span>
+                        <span>Purch: <b>+${it.purchases.toLocaleString('en-US')}</b></span>
+                        <span>Sales: <b>-${it.sales.toLocaleString('en-US')}</b></span>
+                        <span>Borr: <b>+${it.borrowed_in.toLocaleString('en-US')}/-${it.borrowed_out.toLocaleString('en-US')}</b></span>
+                    </div>
+                </div>
+            `;
+        });
+        $wrapper.find('#exec-inv-mob-list').html(cardHtml);
+        $wrapper.find('#exec-inv-mob-list .exec-inv-mob-card').off('click').on('click', function() {
+            $(this).toggleClass('expanded');
+        });
+    };
+
+    $wrapper.find('#exec-inv-mob-cats .exec-inv-mob-cat-pill').off('click').on('click', function() {
+        let cat = $(this).attr('data-mob-cat');
+        $wrapper.data('exec_mob_cat', cat);
+        $wrapper.find('#exec-inv-mob-cats .exec-inv-mob-cat-pill').removeClass('active');
+        $(this).addClass('active');
+        paintCards();
+    });
+
+    $wrapper.find('#exec-inv-mob-kpis .exec-inv-mob-kpi').off('click').on('click', function() {
+        let st = $(this).attr('data-mob-status');
+        $wrapper.data('exec_mob_status', st);
+        $wrapper.find('#exec-inv-mob-kpis .exec-inv-mob-kpi').removeClass('active');
+        $(this).addClass('active');
+        paintCards();
+    });
+
+    $wrapper.find('#exec-inv-mob-search').off('input').on('input', function() {
+        paintCards();
+    });
+
+    $wrapper.find('#exec-inv-mob-filter-btn').off('click').on('click', function() {
+        $(this).toggleClass('active');
+        $wrapper.find('#exec-inv-mob-drawer').toggleClass('open');
+    });
+
+    $wrapper.find('#exec-inv-mob-apply').off('click').on('click', function() {
+        let nf = $wrapper.find('#exec-inv-mob-from').val();
+        let nt = $wrapper.find('#exec-inv-mob-to').val();
+        let ns = $wrapper.find('#exec-inv-mob-station').val();
+        if (nf) $wrapper.find('#inventory-date-from').val(nf);
+        if (nt) $wrapper.find('#inventory-date-to').val(nt);
+        $wrapper.find('#inventory-station-select').val(ns);
+        $wrapper.find('#exec-inv-mob-drawer').removeClass('open');
+        $wrapper.find('#exec-inv-mob-filter-btn').removeClass('active');
+        $wrapper.find('#btn-refresh-inventory-report').trigger('click');
+    });
+
+    paintCards();
 }
 
 
@@ -14301,4 +14599,278 @@ frappe.pages['executive_dashboard'].on_page_show = function(wrapper) {
     $('.navbar').hide();
     $('.page-head').hide();
     $('#page-desktop').hide();
+    ensure_exec_save_pdf_button();
 };
+
+frappe.pages['executive_dashboard'].on_page_hide = function() {
+    $('#btn-exec-save-pdf').hide();
+};
+
+function ensure_exec_save_pdf_button() {
+    if ($('#btn-exec-save-pdf').length) {
+        $('#btn-exec-save-pdf').show();
+        return;
+    }
+    const $btn = $(`
+        <button type="button" id="btn-exec-save-pdf" class="no-print" title="Export the entire current view as a full-width Landscape PDF">
+            <span class="material-symbols-outlined" style="font-size:18px;">picture_as_pdf</span>
+            <span>Save as PDF</span>
+        </button>
+    `);
+    $btn.on('click', function() {
+        window.exec_save_active_tab_pdf();
+    });
+    $('body').append($btn);
+}
+
+window.exec_save_active_tab_pdf = function() {
+    // Locate the currently visible executive tab
+    let $activeTab = $('.exec-main:visible').first();
+    if (!$activeTab.length) {
+        $activeTab = $('#tab-dashboard');
+    }
+    if (!$activeTab.length) {
+        frappe.msgprint(__('No active dashboard panel found to export.'));
+        return;
+    }
+
+    // Determine clean report title from active tab header or sidebar nav
+    let tabTitle = ($activeTab.find('.exec-header-title, h1, h2').first().text() || '').trim()
+        || ($('.exec-nav-item.active').first().text() || '').trim()
+        || 'Executive Dashboard Report';
+    let stationLabel = ($('#exec-header-station-select option:selected').text() || '').trim()
+        || ($activeTab.find('select').first().find('option:selected').text() || '').trim()
+        || 'All Stations';
+    let generatedAt = new Date().toLocaleString('en-KE', {
+        year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit'
+    });
+
+    // Clone active tab DOM
+    let $clone = $activeTab.clone(false);
+
+    // Convert live <canvas> charts into crisp PNG images so charts appear in PDF
+    let origCanvases = $activeTab.find('canvas').toArray();
+    let cloneCanvases = $clone.find('canvas').toArray();
+    origCanvases.forEach((origCanvas, idx) => {
+        try {
+            let dataUrl = origCanvas.toDataURL('image/png');
+            let $img = $('<img>', {
+                src: dataUrl,
+                style: 'max-width:100%; height:auto; display:block; margin:6px auto;'
+            });
+            if (cloneCanvases[idx]) {
+                $(cloneCanvases[idx]).replaceWith($img);
+            }
+        } catch (e) {
+            // Ignore tainted/empty canvas
+        }
+    });
+
+    // Replace <select> and <input> controls in clone with clean static badges or hide action buttons
+    $clone.find('button, .btn, .exec-btn, .exec-btn-primary, .exec-preset-btn, .exec-date-presets, .no-print').remove();
+    $clone.find('select').each(function() {
+        let selText = $(this).find('option:selected').text() || $(this).val() || '';
+        $(this).replaceWith(`<span style="font-weight:700; color:#0f172a;">${frappe.utils.escape_html(selText)}</span>`);
+    });
+    $clone.find('input[type="date"], input[type="text"], input[type="search"]').each(function() {
+        let val = $(this).val() || '';
+        if (val) {
+            $(this).replaceWith(`<span style="font-weight:600; color:#0f172a;">${frappe.utils.escape_html(val)}</span>`);
+        } else {
+            $(this).remove();
+        }
+    });
+
+    // Strip any inline display:none on outer clone and ensure full width
+    $clone.css({ display: 'block', margin: 0, padding: 0, width: '100%' });
+
+    let printWindow = window.open('', '_blank', 'width=1280,height=850');
+    if (!printWindow) {
+        frappe.msgprint(__('Please allow popups for this site to save as PDF.'));
+        return;
+    }
+
+    let safeTitle = frappe.utils.escape_html(tabTitle);
+    let safeStation = frappe.utils.escape_html(stationLabel);
+
+    printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>${safeTitle} - Kilibet Fuel Operations</title>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 8mm;
+        }
+        * {
+            box-sizing: border-box !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 10px;
+            color: #0f172a;
+            background: #ffffff;
+        }
+        .pdf-banner {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            border-bottom: 2px solid #0f172a;
+            padding-bottom: 8px;
+            margin-bottom: 12px;
+        }
+        .pdf-banner h1 {
+            margin: 0;
+            font-size: 16px;
+            font-weight: 800;
+            color: #0f172a;
+        }
+        .pdf-banner .pdf-meta {
+            text-align: right;
+            font-size: 10px;
+            color: #475569;
+            line-height: 1.4;
+        }
+        /* Kill all horizontal scroll clipping and fixed widths */
+        div, section, main, article {
+            overflow: visible !important;
+            max-height: none !important;
+        }
+        .exec-main {
+            margin-left: 0 !important;
+            width: 100% !important;
+            padding: 0 !important;
+        }
+        .exec-header {
+            margin-bottom: 10px !important;
+            padding-bottom: 6px !important;
+        }
+        .exec-header-title {
+            font-size: 14px !important;
+            margin: 0 !important;
+        }
+        .exec-header-subtitle {
+            font-size: 10px !important;
+            color: #64748b !important;
+            margin: 2px 0 0 !important;
+        }
+        .exec-kpi-grid, .exec-bs-kpi-strip {
+            display: grid !important;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
+            gap: 8px !important;
+            margin-bottom: 12px !important;
+        }
+        .exec-card, .exec-chart-area, .dash-card {
+            background: #ffffff !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 6px !important;
+            padding: 8px 10px !important;
+            margin-bottom: 12px !important;
+            box-shadow: none !important;
+            page-break-inside: auto !important;
+        }
+        table {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            border-collapse: collapse !important;
+            table-layout: auto !important;
+            font-size: 8.5px !important;
+            margin-top: 4px !important;
+        }
+        thead {
+            display: table-header-group !important;
+        }
+        tfoot {
+            display: table-row-group !important;
+        }
+        tr {
+            page-break-inside: avoid !important;
+            break-inside: avoid !important;
+        }
+        th, td {
+            padding: 4px 5px !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+            line-height: 1.25 !important;
+        }
+        th {
+            background: #f1f5f9 !important;
+            color: #334155 !important;
+            font-weight: 700 !important;
+            text-transform: uppercase !important;
+            font-size: 8px !important;
+        }
+        .material-symbols-outlined {
+            display: none !important;
+        }
+        .pdf-toolbar {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            background: #f8fafc;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+        }
+        .pdf-toolbar button {
+            padding: 6px 14px;
+            border-radius: 6px;
+            border: none;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        @media print {
+            .pdf-toolbar { display: none !important; }
+        }
+    </style>
+</head>
+<body>
+    <div class="pdf-toolbar">
+        <button onclick="window.print()" style="background:#047857; color:#fff;">Save as PDF / Print</button>
+        <button onclick="window.close()" style="background:#e2e8f0; color:#334155;">Close</button>
+    </div>
+    <div class="pdf-banner">
+        <div>
+            <h1>KILIBET FUEL OPERATIONS &mdash; ${safeTitle}</h1>
+        </div>
+        <div class="pdf-meta">
+            <div><strong>Filter / Scope:</strong> ${safeStation}</div>
+            <div><strong>Generated:</strong> ${frappe.utils.escape_html(generatedAt)}</div>
+        </div>
+    </div>
+    ${$clone.prop('outerHTML')}
+    <script>
+        window.onload = function() {
+            setTimeout(function() { window.print(); }, 350);
+        };
+    </script>
+</body>
+</html>`);
+    printWindow.document.close();
+};
+
+$(document).ready(function() {
+    if (frappe.get_route && frappe.get_route()[0] === 'executive_dashboard') {
+        ensure_exec_save_pdf_button();
+    }
+    if (frappe.router && frappe.router.on) {
+        frappe.router.on('change', function() {
+            let r = frappe.get_route ? frappe.get_route() : [];
+            if (r[0] === 'executive_dashboard') {
+                ensure_exec_save_pdf_button();
+            } else {
+                $('#btn-exec-save-pdf').hide();
+            }
+        });
+    }
+});
