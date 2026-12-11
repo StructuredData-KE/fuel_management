@@ -14692,12 +14692,15 @@ window.exec_save_active_tab_pdf = function() {
 
     let safeTitle = frappe.utils.escape_html(tabTitle);
     let safeStation = frappe.utils.escape_html(stationLabel);
+    let safeCompany = frappe.utils.escape_html(
+        ((frappe.boot && frappe.boot.sysdefaults && frappe.boot.sysdefaults.company) || 'Fuel Operations').toUpperCase()
+    );
 
     printWindow.document.write(`<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
-    <title>${safeTitle} - Kilibet Fuel Operations</title>
+    <title>${safeTitle} - ${safeCompany}</title>
     <style>
         @page {
             size: A4 landscape;
@@ -14841,7 +14844,7 @@ window.exec_save_active_tab_pdf = function() {
     </div>
     <div class="pdf-banner">
         <div>
-            <h1>KILIBET FUEL OPERATIONS &mdash; ${safeTitle}</h1>
+            <h1>${safeCompany} &mdash; ${safeTitle}</h1>
         </div>
         <div class="pdf-meta">
             <div><strong>Filter / Scope:</strong> ${safeStation}</div>
