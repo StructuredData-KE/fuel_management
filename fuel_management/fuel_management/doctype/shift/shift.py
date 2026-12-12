@@ -1035,7 +1035,7 @@ class Shift(Document):
                 station_opening = frappe.get_doc("Station Opening Balance", sob[0].name)
 
         if self.station:
-            pump_groups = frappe.get_all("Pump Group", filters={"station": self.station}, pluck="name")
+            pump_groups = frappe.get_all("Pump Group", filters={"station": self.station, "is_active": 1}, pluck="name")
             nozzles = frappe.get_all("Pump Nozzle", filters={"pump_group": ["in", pump_groups]}, fields=["name"]) if pump_groups else []
             existing_nozzles = [r.pump_nozzle for r in (self.pump_meter_readings or [])]
             
@@ -1429,7 +1429,7 @@ class Shift(Document):
 
         # 2. Group Nozzle Sales by Pump Group
         group_data = {}
-        st_groups = frappe.get_all("Pump Group", filters={"station": self.station}, order_by="name asc", pluck="name") if self.station else []
+        st_groups = frappe.get_all("Pump Group", filters={"station": self.station, "is_active": 1}, order_by="name asc", pluck="name") if self.station else []
         for pg in st_groups:
             if "lube" not in pg.lower():
                 group_data[pg] = {
@@ -1506,8 +1506,8 @@ def get_nozzle_prices(station, shift_date):
     from frappe.utils import flt
     nozzle_prices = {}
     
-    # 1. Get all Pump Groups for the station
-    pump_groups = frappe.get_all("Pump Group", filters={"station": station}, pluck="name")
+    # 1. Get all active Pump Groups for the station
+    pump_groups = frappe.get_all("Pump Group", filters={"station": station, "is_active": 1}, pluck="name")
     if not pump_groups:
         return nozzle_prices
         

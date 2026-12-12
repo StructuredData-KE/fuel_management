@@ -2967,7 +2967,7 @@ function load_dropdowns(wrapper) {
                 method: "frappe.client.get_list",
                 args: {
                     doctype: "Fuel Shift Template",
-                    fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station"]
+                    fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station", "is_active"]
                 },
                 callback: function(res) {
                     if (res.message) {
@@ -2981,7 +2981,9 @@ function load_dropdowns(wrapper) {
     }
 
     function get_station_shift_templates(station, templates) {
-        let all = templates || window.SHIFT_TEMPLATES || [];
+        let raw = templates || window.SHIFT_TEMPLATES || [];
+        let all = raw.filter(t => t.is_active === undefined || t.is_active === null || cint(t.is_active) === 1);
+        if (all.length === 0) all = raw;
         if (station) {
             let stationSpecific = all.filter(t => t.station === station);
             if (stationSpecific.length > 0) return stationSpecific;
@@ -2992,6 +2994,10 @@ function load_dropdowns(wrapper) {
 
     function render_shift_templates_for_station(station, $w) {
         let scoped = get_station_shift_templates(station, window.SHIFT_TEMPLATES);
+        if (window.ACTIVE_SHIFT && window.ACTIVE_SHIFT.shift_template && !scoped.some(t => t.name === window.ACTIVE_SHIFT.shift_template)) {
+            let activeTpl = (window.SHIFT_TEMPLATES || []).find(t => t.name === window.ACTIVE_SHIFT.shift_template);
+            if (activeTpl) scoped = [activeTpl, ...scoped];
+        }
         let currentVal = $w.find('#select-shift-template').val();
         let options = '<option value="">Select Template...</option>';
         scoped.forEach(t => {
@@ -3012,7 +3018,7 @@ function load_dropdowns(wrapper) {
         method: "frappe.client.get_list",
         args: {
             doctype: "Fuel Shift Template",
-            fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station"]
+            fields: ["name", "start_time", "end_time", "next_shift_template", "rolls_over_date", "station", "is_active"]
         },
         callback: function(r) {
             if(r.message) {
@@ -3049,12 +3055,12 @@ function load_dropdowns(wrapper) {
             render_shift_templates_for_station(station, $(wrapper));
         }
 
-        // 1. Fetch Pump Groups specifically for this station
+        // 1. Fetch active Pump Groups specifically for this station
         frappe.call({
             method: "frappe.client.get_list",
             args: {
                 doctype: "Pump Group",
-                filters: { station: station },
+                filters: { station: station, is_active: 1 },
                 fields: ["name", "station"],
                 limit_page_length: 0
             },
@@ -3063,10 +3069,10 @@ function load_dropdowns(wrapper) {
                     window.PUMP_GROUPS_LIST = sort_pump_groups(r.message);
                     render_pump_group_rows($(wrapper));
                 } else {
-                    // Fallback to all if station has no pump groups defined yet
+                    // Fallback to all active pump groups if station has none defined yet
                     frappe.call({
                         method: "frappe.client.get_list",
-                        args: { doctype: "Pump Group", fields: ["name"], limit_page_length: 0 },
+                        args: { doctype: "Pump Group", filters: { is_active: 1 }, fields: ["name"], limit_page_length: 0 },
                         callback: function(r2) {
                             if(r2.message) {
                                 window.PUMP_GROUPS_LIST = sort_pump_groups(r2.message);

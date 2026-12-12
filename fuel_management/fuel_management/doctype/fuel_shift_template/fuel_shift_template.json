@@ -10,7 +10,8 @@
   "start_time",
   "end_time",
   "next_shift_template",
-  "rolls_over_date"
+  "rolls_over_date",
+  "is_active"
  ],
  "fields": [
   {
@@ -46,11 +47,18 @@
    "fieldname": "rolls_over_date",
    "fieldtype": "Check",
    "label": "Rolls Over to Next Day"
+  },
+  {
+   "default": "1",
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Is Active"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2024-01-01 12:00:00.000000",
+ "modified": "2026-12-12 14:25:00.000000",
  "modified_by": "Administrator",
  "module": "Fuel Management",
  "name": "Fuel Shift Template",

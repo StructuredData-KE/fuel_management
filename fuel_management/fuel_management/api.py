@@ -7028,19 +7028,6 @@ def get_stock_take_inventory(station=None, warehouse=None, as_of_date=None):
     if not target_warehouses:
         frappe.throw("Warehouse could not be resolved for the selected station.")
 
-    # Get all active non-fuel stock items, filtered by station if provided
-    item_filters = {"is_stock_item": 1, "disabled": 0}
-    if station:
-        item_filters["station"] = station
-
-    stock_items = frappe.get_all("Item",
-        filters=item_filters,
-        fields=["name", "item_name", "item_group", "stock_uom"]
-    )
-
-    # Exclude bulk fuel products like DIESEL, PMS, Petrol
-    stock_items = [it for it in stock_items if not any(f in (it.item_name or "").lower() or f in (it.name or "").lower() for f in ["diesel", "pms 0", "petrol 0", "ago 0"])]
-
     # Determine whether to query live Bin or historical Stock Ledger Entry
     today = nowdate()
     use_historical = bool(as_of_date and str(as_of_date).strip() < today)
@@ -7072,6 +7059,7 @@ def get_stock_take_inventory(station=None, warehouse=None, as_of_date=None):
                 fc_map[sle.item_code] = qty
             elif sle.warehouse == store_wh:
                 store_map[sle.item_code] = qty
+            total_qty_map[sle.item_code] = total_qty_map.get(sle.item_code, 0.0)
             if rate:
                 val_rate_map[sle.item_code] = rate
 
@@ -7101,10 +7089,13 @@ def get_stock_take_inventory(station=None, warehouse=None, as_of_date=None):
 
     # Fetch selling prices from Price List with station fallback
     station_pl = "Standard Selling"
-    if station:
+    if station_doc:
+        station_pl = getattr(station_doc, "default_selling_price_list", None) or "Standard Selling"
+    elif station:
         station_pl = frappe.db.get_value("Fuel Station", station, "default_selling_price_list") or "Standard Selling"
 
     price_map = {}
+    station_pl_items = set()
     prices = frappe.get_all("Item Price",
         filters={"price_list": ["in", [station_pl, "Standard Selling"]]},
         fields=["item_code", "price_list_rate", "price_list"],
@@ -7116,6 +7107,62 @@ def get_stock_take_inventory(station=None, warehouse=None, as_of_date=None):
     for p in prices:
         if p.price_list == station_pl:
             price_map[p.item_code] = flt(p.price_list_rate)
+            if station_pl != "Standard Selling":
+                station_pl_items.add(p.item_code)
+
+    # Get all active non-fuel stock items belonging to the station:
+    # 1) Items tagged with station == selected station
+    # 2) Items priced on the station's selling price list (shared brand catalog, e.g. Rubis Litein / Rubis Poa Place)
+    # 3) Items with existing Bins or Stock Ledger Entries in the station's warehouses
+    if station:
+        station_item_codes = set(
+            frappe.get_all(
+                "Item",
+                filters={"is_stock_item": 1, "disabled": 0, "station": station},
+                pluck="name",
+                limit_page_length=0
+            )
+        )
+        station_item_codes.update(station_pl_items)
+        station_item_codes.update(fc_map.keys())
+        station_item_codes.update(store_map.keys())
+        station_item_codes.update(total_qty_map.keys())
+        station_item_codes.update(val_rate_map.keys())
+
+        all_station_whs = [w for w in [forecourt_wh, store_wh] if w]
+        if all_station_whs and set(all_station_whs) != set(target_warehouses):
+            station_item_codes.update(
+                frappe.get_all(
+                    "Bin",
+                    filters={"warehouse": ["in", all_station_whs]},
+                    pluck="item_code",
+                    limit_page_length=0
+                )
+            )
+
+        if station_item_codes:
+            stock_items = frappe.get_all(
+                "Item",
+                filters={"is_stock_item": 1, "disabled": 0, "name": ["in", list(station_item_codes)]},
+                fields=["name", "item_name", "item_group", "stock_uom"],
+                limit_page_length=0
+            )
+        else:
+            stock_items = []
+    else:
+        stock_items = frappe.get_all(
+            "Item",
+            filters={"is_stock_item": 1, "disabled": 0},
+            fields=["name", "item_name", "item_group", "stock_uom"],
+            limit_page_length=0
+        )
+
+    # Exclude bulk fuel products and non-sale items
+    stock_items = [
+        it for it in stock_items
+        if (it.item_group or "").strip().lower() not in ("fuels", "fuel", "not for sale")
+        and not any(f in (it.item_name or "").lower() or f in (it.name or "").lower() for f in ["diesel", "pms 0", "petrol 0", "ago 0"])
+    ]
 
     # Priority ordering for item groups: Lubes -> Gas -> Cylinders -> Accessories -> Filters
     group_priority = {
